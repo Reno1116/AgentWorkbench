@@ -119,6 +119,13 @@ test('workbench routes enforce origin and token, serve content and force quota r
   const video = Buffer.alloc(2048, 42);
   video.fill(77, 1024);
   await writeFile(join(dir, 'motion.mp4'), video);
+  const p3Artifacts = [
+    ['sound.mp3', 'audio/mpeg', 'inline'], ['sound.wav', 'audio/wav', 'inline'],
+    ['sound.m4a', 'audio/mp4', 'inline'], ['sound.ogg', 'audio/ogg', 'inline'],
+    ['layers.zip', 'application/zip', 'attachment'], ['mesh.glb', 'model/gltf-binary', 'attachment'],
+    ['mesh.fbx', 'application/octet-stream', 'attachment'], ['mesh.obj', 'model/obj', 'attachment'],
+  ];
+  await Promise.all(p3Artifacts.map(([name]) => writeFile(join(dir, name), video)));
   let calls = 0;
   const reveals = [];
   const nativeOptions = { galax: {
@@ -154,6 +161,19 @@ test('workbench routes enforce origin and token, serve content and force quota r
     assert.equal(await response.text(), name.startsWith('pitch.png') ? 'image fixture' : '<svg/>');
   }
   assert.equal((await wire.request(url + '/%2e%2e%2fsecret')).status, 400);
+  for (const [name, mime, disposition] of p3Artifacts) {
+    const audio = mime.startsWith('audio/');
+    const response = await wire.request(url + '/' + name, { headers: { Range: 'bytes=1024-' } });
+    assert.equal(response.status, audio ? 206 : 200);
+    assert.equal(response.headers.get('content-type'), mime);
+    assert.equal(response.headers.get('content-disposition'), disposition + '; filename="' + name + '"');
+    assert.equal(response.headers.get('accept-ranges'), audio ? 'bytes' : null);
+    assert.equal(response.headers.get('content-range'), audio ? 'bytes 1024-2047/2048' : null);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), audio ? video.subarray(1024) : video);
+  }
+  const audioDownload = await wire.request(url + '/sound.mp3?download=1');
+  assert.match(audioDownload.headers.get('content-disposition'), /^attachment/);
+  await audioDownload.arrayBuffer();
   for (const [range, status, contentRange, length] of [
     ['bytes=0-1023', 206, 'bytes 0-1023/2048', 1024],
     ['bytes=1024-', 206, 'bytes 1024-2047/2048', 1024],
@@ -214,7 +234,10 @@ test('Galax options validate before logging, and room-owned video upgrades are d
   const upgrade = { modality: 'video', mode: 'upgrade', draftJobId: 'remote_123', resolution: '1080p' };
   for (const options of [
     { ...upgrade, draftJobId: 'bad id' }, { ...upgrade, model: '--bad model' },
-    { ...upgrade, modality: 'audio' }, { ...upgrade, mode: 'invalid' }, { ...upgrade, resolution: '720p' }, upgrade,
+    { ...upgrade, modality: 'audio' }, { ...upgrade, mode: 'invalid' }, { ...upgrade, resolution: '720p' },
+    { modality: '3d' }, { modality: 'image', intent: 'operation' }, { modality: 'audio', audioMode: 'suno' },
+    { modality: 'model_3d', exportFormat: 'GLB' }, { modality: 'model_3d', intent: 'operation', operation: 'bad' },
+    { modality: 'assets', intent: 'download', assetId: '../invalid' }, upgrade,
   ]) assert.equal((await send(options)).status, 400);
   const unbound = await send({ modality: 'video', mode: 'upgrade' });
   assert.equal(unbound.status, 400);

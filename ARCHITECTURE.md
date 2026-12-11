@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 入口 | `server.mjs` | 启动 HTTP 服务并装配路由和外围服务 |
 | 路由与外围 | `lib/control/{router,file-routes,galax-routes}.mjs`、`lib/{gates,intelligence,quotas,records,workflows}.mjs` | 路由转发到领域服务，装配时可引用适配器入口 |
-| 编排与领域服务 | `lib/control/{rooms,changes,approvals,review,providers,custom-members,member-templates,profiles,store,locks,git,templates,folder-picker,galax-core,galax-capabilities,uploads,relay,security}.mjs`、`lib/control/models/catalog.mjs` | 编排调用领域服务、适配器和策略，领域内共享模块可复用 |
+| 编排与领域服务 | `lib/control/{rooms,changes,approvals,review,providers,custom-members,member-templates,profiles,store,locks,git,templates,folder-picker,galax-core,galax-capabilities,uploads,relay,security}.mjs`、`lib/control/models/catalog.mjs`、`lib/control/galax/*` | 编排调用领域服务、适配器和策略，领域内共享模块可复用。Galax 各模态的 CLI 参数由领域模块构造，适配器统一执行 |
 | 适配 | `lib/control/adapters/*` | 调用策略和共享服务，例如 `relay.mjs`、`providers.mjs`、`models/catalog.mjs` |
 | 策略红线 | `lib/control/policy/*` | 复用同层策略与共享工具 |
 | 前端子应用 | `web/src/*` | 通过 HTTP/SSE 与后端通信，前后端源文件之间禁止直接 import |

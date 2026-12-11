@@ -82,9 +82,14 @@ test('capabilities route groups models, hits memory and disk, and refreshes by C
   assert.equal(first.degraded, false);
   assert.equal(first.artCliVersion, version);
   assert.deepEqual(first.tabs.map(tab => [tab.key, tab.enabled, tab.defaultModel]), [
-    ['image', true, 'image-b'], ['video', true, 'video-z'], ['audio', false, 'audio-a'],
-    ['model_3d', false, '3d-a'], ['assets', false, null],
+    ['image', true, 'image-b'], ['video', true, 'video-z'], ['audio', true, 'audio-a'],
+    ['model_3d', true, '3d-a'], ['assets', true, null],
   ]);
+  assert.deepEqual(first.tabs.map(tab => tab.intents), [
+    ['generate', 'multiview-generate', 'multiview-edit', 'layer-decompose', 'enhance'],
+    ['generate', 'enhance'], ['generate'], ['generate', 'operation'], ['upload', 'download'],
+  ]);
+  for (const tab of first.tabs) assert.deepEqual(Object.keys(tab.fieldsByIntent), tab.intents);
   assert.deepEqual(first.tabs[0].models.map(model => model.key), ['image-a', 'image-b', 'image-c']);
   assert.deepEqual(first.tabs[0].models[0].modes, [{ key: 'fixture-mode', displayName: 'Fixture mode' }]);
   assert.equal(first.tabs[2].models[1].displayName, '***');

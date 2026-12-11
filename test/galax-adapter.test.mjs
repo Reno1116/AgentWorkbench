@@ -109,7 +109,7 @@ test('JSONL progress and final metadata produce a single done with safe on-disk 
   assert.equal(events[2].galax.canUpgrade, false);
   assert.ok(!JSON.stringify(events).includes('fixture.uid'));
   assert.deepEqual(artifacts, [{
-    filename: 'pitch.png', mime: 'image/png', bytes: 11,
+    filename: 'pitch.png', mime: 'image/png', kind: 'image', bytes: 11,
     url: '/api/control/galax/artifacts/' + jobId + '/pitch.png',
   }]);
 });
@@ -176,7 +176,7 @@ test('generation redacts stderr and ends on silence or cancellation, with no ret
     { generate: close => close(1, '{"ok":false,"error":{"code":"model_required"}}'), expected: /偏好/ },
     { generate() {}, expected: /长时间无输出.*远端任务可能仍在执行/ },
     { generate() {}, timeoutMs: 10, expected: /运行超时.*远端任务可能仍在执行/ },
-    { generate: close => close(0, '{"ok":true}'), expected: 'Galax 未找到可预览的落盘产物' },
+    { generate: close => close(0, '{"ok":true}'), expected: 'Galax 未找到落盘产物' },
     { generate(close, controller) { controller.abort(); }, abort: true, expected: /已取消/ },
   ];
   for (const { generate, expected, abort, timeoutMs } of checks) {
