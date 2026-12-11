@@ -19,6 +19,7 @@ const avatarsById = new Map([
   ['deepseek', deepseekMe],
   ['gemini', geminiMe],
   ['glm', glmMe],
+  ['galax', galasports],
 ])
 
 const companyAvatars = new Map([

@@ -6,9 +6,10 @@ import { FileText, Markdown } from '../Markdown'
 import { Icon } from '../Icon'
 import { Badge } from '../ui/badge'
 import { MessageActions } from './MessageActions'
+import { GalaxArtifactCard } from './GalaxArtifactCard'
 import type { MessageMenuRequest } from './MessageContextMenu'
 
-export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId'> & {
+export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId' | 'galax'> & {
   at: string | null; kind?: string; from?: string; to?: string; member?: Member
   round?: number; timeLabel?: string; vendor?: string; roomRole?: string
   authorLabel?: string; memberRemoved?: boolean
@@ -149,6 +150,7 @@ export function MessageRow({ message, quoted, roster, directory, tombstones, his
         {message.role === 'user' && !history ? <div className="plain-message markdown"><FileText text={message.text} /></div>
           : <div id={replyId} className={collapsed ? 'message-preview' : undefined} inert={collapsed}>
             <Markdown text={message.text} />
+            {message.galax && message.galax.artifacts.length > 0 && <GalaxArtifactCard result={message.galax} />}
           </div>}
         {foldable && <button type="button" className="quiet-button message-expand"
           aria-controls={replyId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>

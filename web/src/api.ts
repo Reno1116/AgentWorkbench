@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Bootstrap, ChatMessage, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
 import type { ApprovalDecision, ApprovalRecord, ApprovalTier, ChangeDiff, ChangeRecord, Member, MessageRead, PendingAction, RelayState, SendMessageReceipt } from './types'
-import type { FileMeta, FileOpenMode, FileTarget } from './types'
+import type { FileMeta, FileOpenMode, FileTarget, GalaxQuota } from './types'
 import type { MemberProtocol, MemberTemplate, MemberTombstone, SettingsFields } from './types'
 
 type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
@@ -9,6 +9,19 @@ type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
 }
 
 export const control = '/api/control'
+const galax = control + '/galax'
+
+export function getGalaxQuota(refresh = false, signal?: AbortSignal) {
+  return request<GalaxQuota>(galax + '/quota' + (refresh ? '?refresh=1' : ''), { signal })
+}
+
+export function galaxArtifactUrl(jobId: string, filename: string, download = false) {
+  return galax + '/artifacts/' + encodeURIComponent(jobId) + '/' + encodeURIComponent(filename) + (download ? '?download=1' : '')
+}
+
+export function revealGalaxArtifact(token: string, jobId: string, filename?: string) {
+  return mutation<{ ok: true }>(galax + '/artifacts/' + encodeURIComponent(jobId) + '/reveal', token, { filename })
+}
 export type Connection = 'connecting' | 'online' | 'reconnecting' | 'offline'
 
 export class ApiError extends Error {
@@ -327,6 +340,9 @@ export function useRoom(id: string | undefined, token: string | undefined, updat
       })
       stream.addEventListener('message', (event: MessageEvent<string>) => {
         const { seq, message } = JSON.parse(event.data) as { seq: number; message: ChatMessage }
+        if (message.memberId === 'galax' && message.galax && !message.partial) {
+          window.dispatchEvent(new Event('galax:quota-refresh'))
+        }
         setData(current => current?.room.id === id && current.cursor < seq
           ? { ...current, messages: [...current.messages, message], cursor: seq } : current)
       })

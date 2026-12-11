@@ -114,7 +114,24 @@ export type ProviderInfo = {
 }
 export type ProviderPatch = Partial<Pick<ProviderInfo, 'baseUrl' | 'model'>> & { apiKey?: string; clearKey?: boolean }
 
+export type GalaxResult = {
+  jobId: string; startedAt: string; durationMs: number; model: string
+  artifacts: { filename: string; mime: string; bytes: number; url: string }[]
+}
+
+export type GalaxQuota =
+  | { status: 'unconfigured' }
+  | { status: 'error'; message: string }
+  | {
+    status: 'ready'; currency: 'CNY'; fetchedAt: string
+    week: { limit: number | null; used: number; remain: number | null }
+    month: { limit: number | null; used: number; remain: number | null }
+    concurrency: { used: number; limit: number }
+    rateLimit: { used: number; limit: number; windowSeconds: number }
+  }
+
 export type ChatMessage = {
+  galax?: GalaxResult
   id: string
   seq: number
   role: 'user' | 'member' | 'system'

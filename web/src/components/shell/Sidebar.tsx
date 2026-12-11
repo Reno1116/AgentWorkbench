@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { EmptyState } from '../ui/empty-state'
 import { Skeleton } from '../ui/skeleton'
 import { Switch } from '../ui/switch'
+import { QuotaFooter } from './QuotaFooter'
 
 type View = 'rooms' | 'history'
 const selectedStyle = 'relative bg-active text-t1 before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent'
@@ -152,5 +153,6 @@ export function Sidebar({ projects, project, selectProject, expanded, toggleProj
       <a className="hover:text-t1" href="https://github.com/Reno1116/AgentWorkbench" target="_blank" rel="noreferrer">powered by 神说要有光</a>
       <span className="tabular-nums">v{pkg.version}</span>
     </div>
+    <QuotaFooter />
   </nav>
 }

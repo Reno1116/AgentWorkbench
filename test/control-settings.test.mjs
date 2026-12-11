@@ -183,15 +183,17 @@ test('settings validate partial updates atomically, persist across restart, and 
   assert.equal(room.chair, 'claude-me');
 });
 
-test('eight members are accepted and legacy invalid overrides are cleared on read only', async t => {
+test('nine built-ins are listed, eight fit in a room, and legacy invalid overrides are cleared on read only', async t => {
   const tmp = await temporaryData();
   const wire = await startFixture(tmp.directory);
   t.after(async () => { await wire.close(); await tmp.remove(); });
   const { token, members, settings } = await wire.bootstrap();
-  const memberIds = members.map(({ id }) => id);
-  assert.equal(memberIds.length, 8);
+  const builtinIds = members.map(({ id }) => id);
+  assert.equal(builtinIds.length, 9);
+  assert.ok(builtinIds.includes('galax'));
+  const memberIds = builtinIds.filter(id => id !== 'galax');
   const create = ids => wire.write('/rooms', token, { title: '房间人数', project: 'agent-dialogue', memberIds: ids });
-  assert.equal((await create([...memberIds, 'ninth'])).status, 400);
+  assert.equal((await create(builtinIds)).status, 400);
   assert.equal((await create(memberIds)).status, 201);
   const legacy = { ...settings, defaultMemberIds: memberIds, memberOverrides: {
     gemini: { model: 'gemini-fixture', effort: 'medium' }, 'codex-me': { model: 'invalid model', effort: 'high' },

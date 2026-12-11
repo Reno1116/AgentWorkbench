@@ -78,7 +78,7 @@ test('invalid documents degrade as a whole and tombstones retain the latest 500'
     assert.deepEqual(members.tombstones(), {});
   }
   assert.equal(warn.mock.callCount(), 6);
-  assert.equal(createRegistry(store, new Map(), { customMembers: members }).catalog().size, 8);
+  assert.equal(createRegistry(store, new Map(), { customMembers: members }).catalog().size, 9);
 });
 
 test('dynamic providers and catalog respect storage scope, env credentials and deletion', async t => {

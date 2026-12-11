@@ -12,6 +12,7 @@ import { Button } from './components/ui/button'
 import { DrawerHost } from './components/shell/DrawerHost'
 import { FilePanel } from './components/shell/FilePanel'
 import { FileInteractionContext } from './components/Markdown'
+import { GalaxControlContext } from './components/room/GalaxArtifactCard'
 import { FileContextMenu, type FileMenuAction, type FileMenuRequest } from './components/room/FileContextMenu'
 import { fileName } from './lib/fileRefs'
 import type { FileTarget } from './types'
@@ -511,6 +512,7 @@ export default function App() {
   }
 
   return <FileInteractionContext.Provider value={boot ? fileInteractions : null}>
+    <GalaxControlContext.Provider value={boot?.token}>
     <AppShell
       inspectorPushed={inspectorPushed}
       toolbar={<Toolbar project={roomProject?.label ?? selectedProject?.label ?? '全部工作区'}
@@ -613,5 +615,6 @@ export default function App() {
     {deleteTarget && <DeleteRoomDialog room={deleteTarget.room} trigger={deleteTarget.trigger} remove={confirmDelete} close={() => setDeleteTarget(undefined)} />}
     {fileMenu && <FileContextMenu request={fileMenu} close={closeFileMenu} onAction={action => void runFileAction(fileMenu.target, action)} />}
     {fileNotice && <div role="status" className="fixed right-4 bottom-4 z-[90] max-w-[calc(100vw-2rem)] wrap-anywhere rounded-md border border-line bg-raised px-3 py-2 text-t1 shadow-lg">{fileNotice}</div>}
+    </GalaxControlContext.Provider>
   </FileInteractionContext.Provider>
 }
