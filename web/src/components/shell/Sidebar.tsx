@@ -1,6 +1,6 @@
-import { Archive, ChevronRight, ChevronsDownUp, ExternalLink, Folder, FolderPlus, History, MoreVertical, Plus, Search, X } from 'lucide-react'
+import { Archive, ChevronRight, ChevronsDownUp, Folder, FolderPlus, History, MoreVertical, Plus, Search, X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import antumiLicense from '../../assets/antumi-license.json?url'
+import pkg from '../../../package.json'
 import { cn } from '@/lib/cn'
 import { time, type HistorySummary, type Project, type Room } from '../../types'
 import { Button } from '../ui/button'
@@ -152,9 +152,9 @@ export function Sidebar({ projects, project, selectProject, expanded, toggleProj
         action={query.trim() ? { label: '清除筛选', onClick: () => setQuery('') } : undefined} />)}
     </div>
 
-    <div className="flex flex-wrap justify-between gap-1 border-t border-line pt-2 wb-caption text-t2">
-      <a className="inline-flex items-center gap-1 hover:text-t1" href="/"><ExternalLink size={15} strokeWidth={1.5} />原有对话页</a>
-      <a className="hover:text-t1" href={antumiLicense} download="antumi-license.json">设计授权</a>
+    <div className="flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2 wb-caption text-t2">
+      <span>powered by 神说要有光</span>
+      <span className="tabular-nums">v{pkg.version}</span>
     </div>
   </nav>
 }
