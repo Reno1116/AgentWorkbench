@@ -43,6 +43,14 @@
 - 提示输入一次您的 **Gala AI Key**（掩码输入，不回显）：自动合并配置 `~/.claude/settings.json` 与 `~/.codex/config.toml`（保留原有设置），让 `claude-gala` 与 `codex-gala` 直接连上公司内网网关；也可回车跳过。
 - 若未检测到可用本地 CLI，自动将首次默认房间成员设为纯 API 成员（`deepseek` / `glm` / `gala`），避免首次打开满屏离线。
 
+- 自动安装并检查 **art-cli >= 0.3.3**（Galax 多模态工具），可加 `-SkipGalax` 跳过
+  - 下载需连接公司内网；自定义源可用 `-ArtCliUrl <地址>`
+  - 通过公司配置助手完成邮箱登录，写入 `GALA_UID` / `GALA_MCP_TOKEN`，然后重启工作台
+  - 安装器仅检查凭据是否存在，绝不显示凭据值；缺失或内网不可达仅提示警告
+  - 默认执行 `art-cli quota --json --no-input` 验证鉴权；`-SkipProbe` 可跳过联网与偏好检查
+  - 首次偏好未初始化时，按提示运行 `art-cli preferences edit --defaults --confirm`
+  - `-CheckOnly` 只检查；隔离测试配合 `-BinDir`、`-DataRoot`、`-SkipPrompt -SkipWinget -NoEnvPersist -SkipProbe`
+
 ### 3. 快速启动
 ```powershell
 node server.mjs

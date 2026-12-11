@@ -6,6 +6,8 @@ param(
     [switch]$SkipPrompt,
     [switch]$NoEnvPersist,
     [switch]$SkipProbe,
+    [switch]$SkipGalax,
+    [string]$ArtCliUrl = 'http://oss.wckj.com/platform-backend/art-cli/art-cli-latest-windows-amd64.exe.gz',
     [string]$GalaKey,
     [string]$GalaBaseUrl = 'http://litellm.wckj.com:4000',
     [string]$ClaudeConfigDir = (Join-Path $env:USERPROFILE '.claude'),
@@ -161,6 +163,94 @@ foreach ($w in $wrappers) {
     }
 }
 
+# Galax 输出全部捕获，避免 CLI 错误意外回显凭据
+function Invoke-ArtCli([string]$Path, [string]$Arguments) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $Path
+    $psi.Arguments = $Arguments
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    # 用户级凭据仅注入子进程，不改变宿主环境
+    foreach ($name in @('GALA_UID', 'GALA_MCP_TOKEN')) {
+        if (-not $psi.EnvironmentVariables[$name]) {
+            $psi.EnvironmentVariables[$name] = [Environment]::GetEnvironmentVariable($name, 'User')
+        }
+    }
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    try {
+        $null = $proc.Start()
+        $stdout = $proc.StandardOutput.ReadToEndAsync()
+        $stderr = $proc.StandardError.ReadToEndAsync()
+        if (-not $proc.WaitForExit(30000)) { $proc.Kill(); throw 'CLI timeout' }
+        $proc.WaitForExit()
+        if ($proc.ExitCode -ne 0) { throw 'CLI failed' }
+        return $stdout.GetAwaiter().GetResult()
+    } finally { $proc.Dispose() }
+}
+function Get-ArtVersion([string]$Path) {
+    $raw = Invoke-ArtCli $Path '--version'
+    if ($raw -notmatch '(?<![\d.])(\d+\.\d+\.\d+)(?![\d.]|-[0-9A-Za-z])') { throw 'Invalid version' }
+    $version = [version]$Matches[1]
+    if ($version -lt [version]'0.3.3') { throw 'Version too old' }
+    return $version.ToString()
+}
+if (-not $SkipGalax) {
+    $artCliPath = Join-Path $BinDir 'art-cli.exe'
+    $artCmd = Find-Cmd 'art-cli' @($artCliPath)
+    try {
+        if (-not $artCmd -and -not $CheckOnly) {
+            $gzPath = [IO.Path]::GetTempFileName()
+            $staged = "$artCliPath.tmp"
+            try {
+                Invoke-WebRequest -Uri $ArtCliUrl -OutFile $gzPath -UseBasicParsing -TimeoutSec 30
+                $inputStream = [IO.File]::OpenRead($gzPath)
+                try {
+                    $gzip = New-Object IO.Compression.GZipStream($inputStream, [IO.Compression.CompressionMode]::Decompress)
+                    try {
+                        $outputStream = [IO.File]::Create($staged)
+                        try { $gzip.CopyTo($outputStream) } finally { $outputStream.Dispose() }
+                    } finally { $gzip.Dispose() }
+                } finally { $inputStream.Dispose() }
+                if ((Get-Item -LiteralPath $staged).Length -eq 0) { throw 'Empty download' }
+                $null = Get-ArtVersion $staged
+                if (Test-Path -LiteralPath $artCliPath) {
+                    [IO.File]::Replace($staged, $artCliPath, $null)
+                } else { [IO.File]::Move($staged, $artCliPath) }
+                $artCmd = $artCliPath
+            } finally {
+                Remove-Item -LiteralPath $gzPath -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+            }
+        }
+        if ($artCmd) {
+            $ver = Get-ArtVersion $artCmd
+            Add-Report 'ok' 'art-cli (Galax)' "版本 $ver（$artCmd）"
+        } else { Add-Report 'warn' 'art-cli (Galax)' '未安装（检查模式未下载）' }
+    } catch {
+        $artCmd = $null
+        Add-Report 'warn' 'art-cli (Galax)' '安装或版本校验失败（需要 >= 0.3.3），请检查内网源或手动更新后重试'
+    }
+    $hasUid = [bool]($env:GALA_UID -or [Environment]::GetEnvironmentVariable('GALA_UID', 'User'))
+    $hasToken = [bool]($env:GALA_MCP_TOKEN -or [Environment]::GetEnvironmentVariable('GALA_MCP_TOKEN', 'User'))
+    if (-not ($hasUid -and $hasToken)) {
+        Add-Report 'warn' 'Galax 凭据' '未检测到 GALA_UID / GALA_MCP_TOKEN（请运行公司配置助手完成邮箱登录后重启工作台）'
+    } elseif (-not $SkipProbe -and $artCmd) {
+        try {
+            $null = Invoke-ArtCli $artCmd 'quota --json --no-input'
+            Add-Report 'ok' 'Galax 额度自检' '网关鉴权正常'
+        } catch { Add-Report 'warn' 'Galax 额度自检' '自检失败或超时，请检查内网连接与公司登录状态' }
+        try {
+            $prefs = (Invoke-ArtCli $artCmd 'preferences show --json --no-input') | ConvertFrom-Json
+            if ($prefs.initialized -eq $false) {
+                Add-Report 'warn' 'Galax 首次偏好' '可运行 art-cli preferences edit --defaults --confirm 完成首次默认偏好初始化'
+            }
+        } catch { Add-Report 'warn' 'Galax 首次偏好' '无法读取偏好，可稍后运行 art-cli preferences show --json --no-input 检查' }
+    } elseif ($SkipProbe) { Add-Report 'ok' 'Galax 自检' '已按 -SkipProbe 跳过额度与偏好检查' }
+}
+
 # 6. 一键配置 Gala AI 网关认证 (claude-gala / codex-gala)
 function Configure-GalaCli([string]$PlainKey) {
     $null = New-Item -ItemType Directory -Force -Path $ClaudeConfigDir
@@ -298,4 +388,5 @@ Write-Host ''
 Write-Host '仍需您手动完成的步骤：'
 Write-Host '  1. 如刚才跳过了 Gala AI Key 输入，可随时重跑「安装环境.cmd」补配 claude-gala / codex-gala。'
 Write-Host '  2. 双击「打开协作对话.cmd」启动工作台后，点击右上角「设置」填入 DeepSeek / GLM / Gala 的 API Key。'
+Write-Host '  3. 运行公司配置助手完成邮箱登录并重启工作台，以启用 Galax 多模态。'
 Write-Host ''
