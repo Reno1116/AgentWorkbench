@@ -18,6 +18,16 @@
   1. 后端/控制面改动：执行 `npm test`，确保全量测试通过。
   2. 前端 `web/` 改动：执行 `npm run build:web` 重新生成 `public/workbench/` 产物后再提交。
   3. **严禁提交本地数据与密钥**：`data/`、`node_modules/`、`web/node_modules/` 已在 `.gitignore` 中忽略，请勿强制 `git add -f`。
+- **版本号升级规范（SemVer `0.x.y`）**：
+  - 根目录 `package.json` 为唯一版本源（服务端 `/api/health` 与协议握手自动读取该值）。
+  - **补丁位 `+1`（`0.1.2 → 0.1.3`）**：修 bug、调样式、换图标/文案、脚本或小优化（`fix` / `style` / `chore`）。
+  - **功能位 `+1`（`0.1.2 → 0.2.0`）**：上线一组完整新功能或大里程碑（如主题系统、工作区管理、新模型接入），不必每个小 `feat` 都升。
+  - **主版本 `1.0.0`**：核心交互与数据格式稳定、不再频繁破坏性调整时进入 `1.0.0`。
+  - **一键升版命令**：
+    ```powershell
+    npm run bump -- patch      # 0.1.2 -> 0.1.3（也支持 minor / major / 指定 0.2.1，可加 --dry-run 预览）
+    ```
+    脚本会自动同步 `package.json`、`web/package.json`、`web/package-lock.json` 以及图标/manifest 的 `?v=` 防缓存参数；升版后按提示提交并打 `git tag vX.Y.Z` 推送即可。
 
 ## 新同事上手指南
 
