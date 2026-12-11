@@ -7,7 +7,7 @@ import { Button } from '../ui/button'
 import { MessageRow, type DisplayMessage, type MessageHandlers } from './MessageRow'
 import { MessageContextMenu, type MessageMenuRequest } from './MessageContextMenu'
 
-function MessageList({ messages, children, history = false, roster, directory, tombstones, onForward, onQuote }: MessageHandlers & {
+function MessageList({ messages, children, history = false, roster, directory, tombstones, onForward, onQuote, onUpgrade }: MessageHandlers & {
   messages: DisplayMessage[]; children?: ReactNode; history?: boolean; roster: Member[]; directory: Map<string, Member>
   tombstones?: Record<string, MemberTombstone>
 }) {
@@ -74,7 +74,7 @@ function MessageList({ messages, children, history = false, roster, directory, t
             <MessageRow message={message} roster={roster} directory={directory} tombstones={tombstones} history={history}
               quoted={message.role === 'user' && message.replyTo ? byId.get(message.replyTo) : undefined}
               onQuote={history ? undefined : onQuote} onForward={history ? undefined : onForward}
-              onOpenMenu={history ? undefined : openMenu} />
+              onOpenMenu={history ? undefined : openMenu} onUpgrade={history ? undefined : onUpgrade} />
           </Fragment>
         })}
       </div>

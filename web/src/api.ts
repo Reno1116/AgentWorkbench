@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Bootstrap, ChatMessage, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
 import type { ApprovalDecision, ApprovalRecord, ApprovalTier, ChangeDiff, ChangeRecord, Member, MessageRead, PendingAction, RelayState, SendMessageReceipt } from './types'
-import type { FileMeta, FileOpenMode, FileTarget, GalaxQuota } from './types'
+import type { FileMeta, FileOpenMode, FileTarget, GalaxCapabilities, GalaxQuota, GalaxSendOptions } from './types'
 import type { MemberProtocol, MemberTemplate, MemberTombstone, SettingsFields } from './types'
 
 type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
@@ -10,6 +10,10 @@ type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
 
 export const control = '/api/control'
 const galax = control + '/galax'
+
+export function getGalaxCapabilities(signal?: AbortSignal) {
+  return request<GalaxCapabilities>(galax + '/capabilities', { signal })
+}
 
 export function getGalaxQuota(refresh = false, signal?: AbortSignal) {
   return request<GalaxQuota>(galax + '/quota' + (refresh ? '?refresh=1' : ''), { signal })
@@ -59,7 +63,7 @@ export function controlRelay(roomId: string, token: string, action: 'continue' |
   return mutation<{ relay: RelayState }>(`${control}/rooms/${roomId}/relay`, token, { action })
 }
 
-export function sendRoomMessage(roomId: string, token: string, body: { text: string; replyTo?: string }) {
+export function sendRoomMessage(roomId: string, token: string, body: GalaxSendOptions & { text: string; replyTo?: string }) {
   return mutation<SendMessageReceipt>(`${control}/rooms/${roomId}/messages`, token, body)
 }
 

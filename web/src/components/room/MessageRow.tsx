@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import type { ChatMessage, Member, MemberTombstone, MessageRead } from '../../types'
+import type { ChatMessage, GalaxUpgrade, Member, MemberTombstone, MessageRead } from '../../types'
 import { formatCount, formatTime } from '../../lib/format'
 import { AccountBadge, Avatar, DegradedBadge, memberName } from '../Identity'
 import { FileText, Markdown } from '../Markdown'
@@ -16,6 +16,7 @@ export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo
 }
 
 export type MessageHandlers = {
+  onUpgrade?: GalaxUpgrade
   onQuote?: (message: DisplayMessage, snippet?: string) => void
   onForward?: (memberId: string, message: DisplayMessage) => void
 }
@@ -83,7 +84,7 @@ function Receipts({ reads, directory, tombstones }: {
   </div>
 }
 
-export function MessageRow({ message, quoted, roster, directory, tombstones, history, onForward, onQuote, onOpenMenu }: MessageHandlers & {
+export function MessageRow({ message, quoted, roster, directory, tombstones, history, onForward, onQuote, onOpenMenu, onUpgrade }: MessageHandlers & {
   message: DisplayMessage; quoted?: DisplayMessage; roster: Member[]; directory: Map<string, Member>; history: boolean
   onOpenMenu?: (request: MessageMenuRequest) => void
   tombstones?: Record<string, MemberTombstone>
@@ -150,7 +151,7 @@ export function MessageRow({ message, quoted, roster, directory, tombstones, his
         {message.role === 'user' && !history ? <div className="plain-message markdown"><FileText text={message.text} /></div>
           : <div id={replyId} className={collapsed ? 'message-preview' : undefined} inert={collapsed}>
             <Markdown text={message.text} />
-            {message.galax && message.galax.artifacts.length > 0 && <GalaxArtifactCard result={message.galax} />}
+            {message.galax && message.galax.artifacts.length > 0 && <GalaxArtifactCard result={message.galax} onUpgrade={onUpgrade} />}
           </div>}
         {foldable && <button type="button" className="quiet-button message-expand"
           aria-controls={replyId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>

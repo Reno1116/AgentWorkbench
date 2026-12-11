@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Shield, ShieldAlert } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
+import { GalaxTray, useGalaxTray } from './GalaxTray'
 import { Switch } from '../ui/switch'
 /* Mention menu interaction adapted from Antumi v0.23.0 ChatMentionMenu, Apache-2.0. */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
@@ -7,7 +8,7 @@ import { AccountBadge, Avatar, memberName, statusText } from '../Identity'
 import { Icon } from '../Icon'
 import { Button } from '../ui/button'
 import { formatCount } from '../../lib/format'
-import type { ApprovalTier, Member, Room } from '../../types'
+import type { ApprovalTier, GalaxSendOptions, Member, Room } from '../../types'
 
 export type Quote = { id: string; text: string }
 
@@ -24,7 +25,7 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   runningMembers: Member[]
   room: Room; onUpdatePermissions: (patch: PermissionPatch) => Promise<void>
   reply?: Quote; clearReply: () => void
-  send: () => void; error: string; sending: boolean; blocked: boolean; focusSignal: number
+  send: (options?: GalaxSendOptions) => void; error: string; sending: boolean; blocked: boolean; focusSignal: number
 }) {
   const [pendingPermissions, setPendingPermissions] = useState<PermissionPatch>()
   const approvalTier = pendingPermissions?.approvalTier ?? room.approvalTier ?? 'auto'
@@ -45,6 +46,18 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   const recipientId = useId()
   const sendLocked = blocked || sending || Boolean(pendingPermissions)
   const mentions = new Set(Array.from(text.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match => match[1]))
+  const [tray, setTray, capabilities, catalogFailed] = useGalaxTray()
+  const otherMentions = [...mentions].filter(id => id !== 'galax' && (id === 'all' ||
+    members.some(member => member.id === id) || allMembers.some(member => member.id === id)))
+  const defaultGalax = tray.enabled && !otherMentions.length
+  function sendCurrent() {
+    if (otherMentions.length && mentions.has('galax')) return send({ mentions: otherMentions })
+    if (defaultGalax || (!otherMentions.length && mentions.has('galax'))) {
+      const model = tray.model ?? capabilities?.tabs.find(tab => tab.key === tray.modality)?.defaultModel ?? undefined
+      return send({ mentions: ['galax'], galax: { modality: tray.modality, mode: tray.mode, model } })
+    }
+    send()
+  }
   const interjectHits = new Set(runningMembers.filter(member => mentions.has(member.id)).map(member => member.id))
   const runningLabel = runningMembers.map(member => `@${member.id}`).join('、')
   const [focus, setFocus] = useState(false)
@@ -153,20 +166,20 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      if (text.trim() && !sendLocked) send()
+      if (text.trim() && !sendLocked) sendCurrent()
     }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (text.trim() && !sendLocked) send()
+    if (text.trim() && !sendLocked) sendCurrent()
   }
 
   return <div className="composer-dock"><div className="reading-width">
     {error && <p className="inline-error composer-error" role="alert">{error}</p>}
     <form className="composer" data-mode={interjectHits.size ? 'interject' : running ? 'side' : 'compose'} onSubmit={submit}>
       <div id={recipientId} className="composer-recipient">
-        <span className="min-w-0 truncate" title={recipient}>默认收件人 <strong>{recipient}</strong></span>
+        <span className="min-w-0 truncate" title={defaultGalax ? 'galax' : recipient}>默认收件人 <strong>{defaultGalax ? 'galax' : recipient}</strong></span>
         {runningLabel && <span className="min-w-0 truncate text-t2" title={runningLabel}>{runningLabel} 运行中</span>}
       </div>
       {running && <p className="composer-recipient">单独 @ 运行中成员可纠偏，@ 空闲成员可并行提问</p>}
@@ -181,8 +194,9 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
       }} onSelect={event => setCursor(event.currentTarget.selectionStart)} onKeyDown={handleKey} aria-label="消息"
         aria-autocomplete="list" aria-controls={open ? listId : undefined}
         aria-activedescendant={open && options.length ? `${listId}-${active}` : undefined}
-        aria-describedby={recipientId} placeholder={running ? '写消息；默认发给总控，@ 成员点名或纠偏' : '写消息，或用 @ 点名'} rows={1} />
+        aria-describedby={recipientId} placeholder={defaultGalax ? `描述画面，直接发给 galax（${tray.mode === 'draft' ? '抽卡' : '升级'}）` : running ? '写消息；默认发给总控，@ 成员点名或纠偏' : '写消息，或用 @ 点名'} rows={1} />
       <div className="composer-actions" style={{ flexWrap: 'wrap' }}>
+        <GalaxTray value={tray} onChange={setTray} capabilities={capabilities} failed={catalogFailed} />
         <button type="button" className="quiet-button mention-trigger" onMouseDown={event => event.preventDefault()} onClick={insertMention} aria-expanded={open} aria-controls={open ? listId : undefined}><span aria-hidden="true">@</span>点名</button>
         <span className="composer-keys"><kbd>Enter</kbd> 发送 <kbd>Shift + Enter</kbd> 换行</span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">

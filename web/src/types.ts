@@ -114,8 +114,25 @@ export type ProviderInfo = {
 }
 export type ProviderPatch = Partial<Pick<ProviderInfo, 'baseUrl' | 'model'>> & { apiKey?: string; clearKey?: boolean }
 
+export type GalaxOptions = {
+  modality: 'image' | 'video'; mode: 'draft' | 'upgrade'; model?: string
+  draftJobId?: string; resolution?: '1080p' | '4K'
+}
+export type GalaxSendOptions = { mentions?: string[]; galax?: GalaxOptions }
+export type GalaxUpgrade = (result: GalaxResult, resolution: NonNullable<GalaxOptions['resolution']>) => Promise<void>
+export type GalaxCapabilities = {
+  ok: boolean; artCliVersion: string | null; cachedAt: string; degraded: boolean
+  tabs: {
+    key: 'image' | 'video' | 'audio' | 'model_3d' | 'assets'; label: string; enabled: boolean; defaultModel: string | null
+    models: { key: string; displayName: string; provider: string; operations: string[]; modes: { key: string; displayName: string }[] }[]
+    intents: GalaxOptions['mode'][]
+  }[]
+}
+
 export type GalaxResult = {
   jobId: string; startedAt: string; durationMs: number; model: string
+  modelKey?: string | null
+  modality?: GalaxOptions['modality']; mode?: GalaxOptions['mode']; isDraft?: boolean; canUpgrade?: boolean; remoteJobId?: string | null
   artifacts: { filename: string; mime: string; bytes: number; url: string }[]
 }
 

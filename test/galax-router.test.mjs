@@ -116,6 +116,9 @@ test('workbench routes enforce origin and token, serve content and force quota r
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'pitch.png'), 'image fixture');
   await writeFile(join(dir, 'pitch.svg'), '<svg/>');
+  const video = Buffer.alloc(2048, 42);
+  video.fill(77, 1024);
+  await writeFile(join(dir, 'motion.mp4'), video);
   let calls = 0;
   const reveals = [];
   const nativeOptions = { galax: {
@@ -151,6 +154,26 @@ test('workbench routes enforce origin and token, serve content and force quota r
     assert.equal(await response.text(), name.startsWith('pitch.png') ? 'image fixture' : '<svg/>');
   }
   assert.equal((await wire.request(url + '/%2e%2e%2fsecret')).status, 400);
+  for (const [range, status, contentRange, length] of [
+    ['bytes=0-1023', 206, 'bytes 0-1023/2048', 1024],
+    ['bytes=1024-', 206, 'bytes 1024-2047/2048', 1024],
+    ['bytes=2048-', 416, 'bytes */2048', 0],
+    ['bytes=1-2048', 416, 'bytes */2048', 0],
+    [undefined, 200, null, 2048],
+    ['bytes=0-99,100-199', 200, null, 2048],
+  ]) {
+    const response = await wire.request(url + '/motion.mp4', { headers: range ? { Range: range } : {} });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('accept-ranges'), 'bytes');
+    assert.equal(response.headers.get('content-range'), contentRange);
+    assert.equal(response.headers.get('content-length'), String(length));
+    if (status !== 416) {
+      assert.equal(response.headers.get('content-type'), 'video/mp4');
+      assert.match(response.headers.get('content-disposition'), /^inline/);
+    }
+    const start = range === 'bytes=1024-' ? 1024 : 0;
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), video.subarray(start, start + length));
+  }
   const boot = await wire.bootstrap();
   const reveal = '/galax/artifacts/' + job + '/reveal';
   assert.equal((await wire.write(reveal, undefined, { filename: 'pitch.png' })).status, 403);
@@ -164,6 +187,67 @@ test('workbench routes enforce origin and token, serve content and force quota r
   const offline = (await wire.bootstrap()).members.find(member => member.id === 'galax');
   assert.equal(offline.configState, 'unconfigured');
   assert.equal(offline.configReason, 'cli_unauthed');
+});
+
+test('Galax options validate before logging, and room-owned video upgrades are deduplicated for five minutes', async t => {
+  setCredentials(t);
+  const temp = await temporaryData();
+  let wire;
+  let stream;
+  t.after(async () => { stream?.close(); await wire?.close(); await temp.remove(); });
+  const calls = [];
+  let at = Date.now();
+  const spawnImpl = fixtureSpawn(async (args, close) => {
+    if (args[0] === '--version') return close(0, '0.3.3');
+    if (args[0] === 'doctor') return close(0, '{"ok":true,"data":{"ready":true}}');
+    calls.push(args);
+    await writeFile(join(args[args.indexOf('--output-dir') + 1], 'motion.mp4'), 'video fixture');
+    const jobId = args.includes('--preview') ? 'remote_123' : 'upgrade_123';
+    close(0, JSON.stringify({ ok: true, data: { job_id: jobId } }) + '\n');
+  });
+  wire = await startFixture(temp.directory, { now: () => at, options: { nativeOptions: { galax: { spawnImpl } } } });
+  const boot = await wire.bootstrap();
+  const room = await wire.create(boot.token, { memberIds: ['codex-me', 'galax'], autoStart: false });
+  const other = await wire.create(boot.token);
+  const path = '/rooms/' + room.id;
+  const send = (galax, target = path) => wire.write(target + '/messages', boot.token, { text: 'pitch', mentions: ['galax'], galax });
+  const upgrade = { modality: 'video', mode: 'upgrade', draftJobId: 'remote_123', resolution: '1080p' };
+  for (const options of [
+    { ...upgrade, draftJobId: 'bad id' }, { ...upgrade, model: '--bad model' },
+    { ...upgrade, modality: 'audio' }, { ...upgrade, mode: 'invalid' }, { ...upgrade, resolution: '720p' }, upgrade,
+  ]) assert.equal((await send(options)).status, 400);
+  const unbound = await send({ modality: 'video', mode: 'upgrade' });
+  assert.equal(unbound.status, 400);
+  assert.equal((await unbound.json()).error, '视频升级需要绑定草稿卡片，请点击草稿上的升 1080p/4K');
+  const detail = await (await wire.request('/api/control' + path)).json();
+  assert.equal(detail.messages.filter(message => message.role === 'user').length, 0);
+  assert.equal(calls.length, 0);
+
+  stream = await readStream(wire.base, '/api/control' + path + '/events');
+  const draft = await send({ modality: 'video', mode: 'draft', model: 'video-model' });
+  assert.equal(draft.status, 202);
+  assert.deepEqual((await draft.json()).routed, ['galax']);
+  const done = predicate => stream.until(frame => frame.event === 'message' && predicate(frame.data.message.galax));
+  const idle = () => stream.until(frame => frame.event === 'status' && frame.data.memberId === 'galax' && frame.data.status === 'idle');
+  assert.equal(room.schema, 2);
+  await done(result => result?.isDraft);
+  await idle();
+  assert.equal((await send(upgrade, '/rooms/' + other.id)).status, 400);
+  assert.equal((await send({ modality: 'image', mode: 'upgrade', draftJobId: upgrade.draftJobId })).status, 400);
+  at += 2001;
+  const responses = await Promise.all([send(upgrade), send(upgrade)]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [202, 409]);
+  await done(result => result?.mode === 'upgrade');
+  await idle();
+  assert.ok(calls[0].includes('--preview'));
+  assert.deepEqual(calls[1].slice(-4), ['--draft-job-id', 'remote_123', '--resolution', '1080p']);
+  assert.equal(calls.length, 2);
+  at += 299_999;
+  assert.equal((await send(upgrade)).status, 409);
+  at++;
+  assert.equal((await send(upgrade)).status, 202);
+  await idle();
+  assert.equal(calls.length, 3);
 });
 
 test('explicit Galax dispatch publishes usable URLs and persists, and @all excludes it', async t => {

@@ -12,6 +12,7 @@ import { Button } from './components/ui/button'
 import { DrawerHost } from './components/shell/DrawerHost'
 import { FilePanel } from './components/shell/FilePanel'
 import { FileInteractionContext } from './components/Markdown'
+import type { GalaxSendOptions, GalaxUpgrade } from './types'
 import { GalaxControlContext } from './components/room/GalaxArtifactCard'
 import { FileContextMenu, type FileMenuAction, type FileMenuRequest } from './components/room/FileContextMenu'
 import { fileName } from './lib/fileRefs'
@@ -445,7 +446,7 @@ export default function App() {
     current.updateRoom(next)
   }
 
-  async function send() {
+  async function send(options?: GalaxSendOptions) {
     if (!room || room.archived || !boot || !text.trim() || roomPending) return
     const sent = text
     setMessageError(undefined)
@@ -456,7 +457,7 @@ export default function App() {
         .some(id => allMembers.some(member => member.id === id && member.available) && !room.memberIds.includes(id))) {
         await patchRoomSwitches(room, boot.token, { autoStart: room.autoStart ?? false })
       }
-      const receipt = await sendRoomMessage(room.id, boot.token, { text: sent, replyTo: reply?.id })
+      const receipt = await sendRoomMessage(room.id, boot.token, { text: sent, replyTo: reply?.id, ...options })
       setText(current => current === sent ? '' : current)
       setReply(current => current?.id === reply?.id ? undefined : current)
       if (receipt.route === 'interject' && (receipt.outcome === 'rejected' || receipt.outcome === 'uncertain')) {
@@ -465,6 +466,19 @@ export default function App() {
     } catch (error) {
       setMessageError({ roomId: room.id, text: error instanceof Error ? error.message : '消息未发送' })
     } finally { setSendingId(current => current === room.id ? '' : current) }
+  }
+
+  const upgradeGalax: GalaxUpgrade = async (result, resolution) => {
+    if (!boot || !room || room.archived || roomPending || !result.remoteJobId || result.modality !== 'video') {
+      throw new Error('当前无法提交升级')
+    }
+    const modelKey = result.modelKey === undefined ? result.model : result.modelKey
+    const receipt = await sendRoomMessage(room.id, boot.token, {
+      text: `将视频草稿升级为 ${resolution}`, mentions: ['galax'],
+      galax: { modality: 'video', mode: 'upgrade', draftJobId: result.remoteJobId, resolution,
+        model: modelKey && /^[a-z0-9._-]{1,64}$/i.test(modelKey) ? modelKey : undefined },
+    })
+    if (receipt.route === 'interject' || !receipt.routed.includes('galax')) throw new Error('Galax 暂未接单')
   }
 
   async function stop(memberId: string) {
@@ -558,6 +572,7 @@ export default function App() {
                 current.updateRoom(next)
               }} />
             <RoomMessages key={room.id} messages={current.data.messages} members={roomDisplayMembers} allMembers={allMembers} chair={room.chair} seats={room.roster} tombstones={boot.tombstones}
+              onUpgrade={room.archived ? undefined : upgradeGalax}
               onQuote={room.archived ? undefined : (message, snippet) => quote(message, undefined, snippet)}
               onForward={room.archived ? undefined : (id, message) => quote(message, id)}>
               <div className="system-line room-date"><span>{formatDate(room.createdAt)} · 房间已创建</span></div>
@@ -591,7 +606,7 @@ export default function App() {
               key={room.id} text={text} setText={setText} members={members} allMembers={allMembers}
               recipient={running ? memberLabel(room.chair) : defaultRecipient}
               running={running} runningMembers={runningMembers} reply={reply}
-              clearReply={() => setReply(undefined)} send={() => void send()} error={feedback} sending={sendingId === room.id} blocked={roomPending} focusSignal={focusSignal} />}
+              clearReply={() => setReply(undefined)} send={options => void send(options)} error={feedback} sending={sendingId === room.id} blocked={roomPending} focusSignal={focusSignal} />}
           </> : bootError && !boot ? <EmptyState variant="error" className="flex-1" description={bootError}
             action={{ label: '重试', onClick: () => void refresh() }} />
             : route.id ? current.error ? <EmptyState variant="error" className="flex-1" description={current.error}
