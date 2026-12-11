@@ -149,7 +149,7 @@ export function Sidebar({ projects, project, selectProject, expanded, toggleProj
       <Switch id={archivedSwitchId} checked={showArchived} onCheckedChange={toggleShowArchived} />
     </div>
     <div className="flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2 wb-caption text-t2">
-      <span>powered by 神说要有光</span>
+      <a className="hover:text-t1" href="https://github.com/Reno1116/AgentWorkbench" target="_blank" rel="noreferrer">powered by 神说要有光</a>
       <span className="tabular-nums">v{pkg.version}</span>
     </div>
   </nav>
