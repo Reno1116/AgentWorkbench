@@ -78,7 +78,11 @@ for (const [label, factory, writing, provider, blankSettings] of [
       const blankSettings = argv.includes('--blank-settings');
       const provider = argv.find(arg => arg.startsWith('--provider='))?.split('=')[1];
       if (step === 1) {
-        assert.deepEqual(msg, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'agentdialogue', version: '0.1.0' } } });
+        assert.equal(msg.jsonrpc, '2.0');
+        assert.equal(msg.id, 1);
+        assert.equal(msg.method, 'initialize');
+        assert.equal(msg.params?.clientInfo?.name, 'agentdialogue');
+        assert.match(msg.params?.clientInfo?.version ?? '', /^\d+\.\d+\.\d+/);
         assert.ok(argv.includes(writing ? 'sandbox="workspace-write"' : 'sandbox="read-only"'));
         if (writing) assert.ok(argv.includes('approval_policy="on-request"'));
         if (provider) {

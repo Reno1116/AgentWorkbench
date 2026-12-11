@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -10,6 +10,7 @@ import { buildWorkflows } from './lib/workflows.mjs';
 import { createControlRouter, serveWorkbench } from './lib/control/router.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
+const APP_VERSION = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 const MAX_GATE_BODY_BYTES = 4096;
 
 function singleHeader(req, name, expected) {
@@ -103,7 +104,7 @@ export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(
         return json(200, gates.setChannel(channel, await gateBody(req, ['enabled', 'expectedRevision'])));
       }
       const url=new URL(req.url,'http://'+req.headers.host),path=url.pathname;
-      if(path==='/api/health') return json(200,{app:'agent-dialogue',version:'1.1.0'});
+      if(path==='/api/health') return json(200,{app:'agent-dialogue',version:APP_VERSION});
       if(path==='/api/quotas') return json(200,await quotas.get({force:url.searchParams.get('refresh')==='1'}));
       if(path==='/api/workflows') return json(200,workflows());
       if (path === '/api/model-gates') return json(200, gates.getState());

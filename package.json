@@ -1,1 +1,1 @@
-{"name":"agent-dialogue","version":"1.0.0","private":true,"type":"module","scripts":{"start":"node server.mjs","test":"node --test test/*.test.mjs","build:web":"npm --prefix web ci && npm --prefix web run build"},"engines":{"node":">=24"}}
+{"name":"agent-dialogue","version":"0.1.2","private":true,"type":"module","scripts":{"start":"node server.mjs","test":"node --test test/*.test.mjs","build:web":"npm --prefix web ci && npm --prefix web run build"},"engines":{"node":">=24"}}
