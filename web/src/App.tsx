@@ -14,11 +14,23 @@ import { Drawer } from './components/ui/drawer'
 import { EmptyState } from './components/ui/empty-state'
 import { formatDate } from './lib/format'
 import { normalizeSnippet } from './lib/message-menu'
-import { type ChangeRecord, type HistoryRecord, type HistorySummary, type Member, type Room, type RoomFormFields, type RoomSwitches, type Settings, type SettingsFields } from './types'
+import { type ChangeRecord, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type RoomSwitches, type Settings, type SettingsFields } from './types'
 
 type Route = { kind: 'rooms' | 'history'; id?: string }
 const desktopQuery = '(min-width: 1100px)'
 const pushQuery = '(min-width: 1280px)'
+const expandedStorageKey = 'wb.sidebar.expanded'
+
+function readExpandedWorkspaces(): string[] | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(expandedStorageKey) ?? 'null')
+    return Array.isArray(value) && value.every(id => typeof id === 'string') ? value : null
+  } catch { return null }
+}
+
+function includeWorkspace(expanded: string[] | null, id: string) {
+  return expanded?.includes(id) ? expanded : [...(expanded ?? []), id]
+}
 const roomIdPattern = /^r_[a-f0-9]{32}$/
 
 function recentRoom(rooms: Room[], activity?: Record<string, number>, liveActivity?: Map<string, number>) {
@@ -77,6 +89,7 @@ function useHistory(active: boolean, id: string | undefined) {
 export default function App() {
   const [route, setRoute] = useState(currentRoute)
   const [projectFilter, setProjectFilter] = useState('')
+  const [expandedWorkspaces, setExpandedWorkspaces] = useState(readExpandedWorkspaces)
   const [folder, setFolder] = useState<FolderSelection>()
   const [picking, setPicking] = useState(false)
   const [pickerError, setPickerError] = useState('')
@@ -108,6 +121,10 @@ export default function App() {
   const selectedProject = projects.find(project => project.root === projectFilter)
   const roomProject = projects.find(project => project.root === room?.project)
   const rooms = boot?.rooms ?? []
+  const selectedRoom = historyMode ? undefined : rooms.find(item => item.id === route.id)
+  const activeProject = selectedProject ?? projects.find(project => project.root === selectedRoom?.project)
+  const archivedProjectId = selectedRoom?.archived
+    ? projects.find(project => project.root === selectedRoom.project)?.id : undefined
   const filteredRooms = rooms.filter(item => !projectFilter || projectFilter === item.project)
   const bootMembers = boot?.members
   const roomMembers = current.data?.members
@@ -191,6 +208,19 @@ export default function App() {
   }, [room, current.data?.messages])
 
   useEffect(() => {
+    if (activeProject) setExpandedWorkspaces(value => value ?? [activeProject.id])
+  }, [activeProject])
+
+  useEffect(() => {
+    if (archivedProjectId) setExpandedWorkspaces(value => includeWorkspace(value, archivedProjectId))
+  }, [archivedProjectId, route.id])
+
+  useEffect(() => {
+    if (expandedWorkspaces === null) return
+    try { localStorage.setItem(expandedStorageKey, JSON.stringify(expandedWorkspaces)) } catch { /* Storage is optional. */ }
+  }, [expandedWorkspaces])
+
+  useEffect(() => {
     setText('')
     setReply(undefined)
     setFocusSignal(0)
@@ -257,6 +287,7 @@ export default function App() {
     setFolder(undefined)
     setPickerError('')
     setWorkspaceNotice(duplicate ? '该目录已有工作区，已为您切换' : '')
+    setExpandedWorkspaces(value => includeWorkspace(value, project.id))
     switchWorkspace(project.root)
     void refresh()
   }
@@ -266,8 +297,16 @@ export default function App() {
     setDrawer(value => value === view ? null : view)
   }
 
-  function newRoom() {
+  function selectProject(project: Project) {
+    setWorkspaceNotice('')
+    setPickerError('')
+    setExpandedWorkspaces(value => includeWorkspace(value, project.id))
+    switchWorkspace(project.root)
+  }
+
+  function newRoom(project?: Project) {
     if (!canCreate) return
+    if (project) selectProject(project)
     setDrawer(null)
     setSetup('create')
   }
@@ -279,6 +318,10 @@ export default function App() {
       : await mutation<{ room: Room }>(`${control}/rooms`, boot.token, { title, project, ...options })
     update(next)
     if (projectFilter) setProjectFilter(next.project)
+    if (setup === 'create') {
+      const workspace = projects.find(item => item.root === next.project)
+      if (workspace) setExpandedWorkspaces(value => includeWorkspace(value, workspace.id))
+    }
     setSetup(null)
     navigate('rooms', next.id)
   }
@@ -373,12 +416,20 @@ export default function App() {
   }
 
   const closeDrawer = () => setDrawer(null)
-  const sidebar = (mobile = false) => <Sidebar projects={projects} project={selectedProject} selectProject={project => {
-    setWorkspaceNotice('')
-    setPickerError('')
-    switchWorkspace(project?.root ?? '')
-  }} newWorkspace={() => void chooseFolder()} workspaceReady={Boolean(boot)} picking={picking}
-    rooms={filteredRooms} mode={route.kind} selection={route.id} choose={choose}
+  const sidebar = (mobile = false) => <Sidebar projects={projects} project={activeProject} selectProject={selectProject}
+    expanded={expandedWorkspaces ?? (activeProject ? [activeProject.id] : [])}
+    toggleProject={id => setExpandedWorkspaces(value => {
+      const expanded = value ?? (activeProject ? [activeProject.id] : [])
+      return expanded.includes(id) ? expanded.filter(item => item !== id) : [...expanded, id]
+    })} collapseAll={() => setExpandedWorkspaces([])}
+    newWorkspace={() => void chooseFolder()} workspaceReady={Boolean(boot)} picking={picking}
+    rooms={rooms} mode={route.kind} selection={route.id} choose={(view, id) => {
+      if (view === 'rooms' && id) {
+        const target = rooms.find(item => item.id === id)
+        if (target) setProjectFilter(target.project)
+      }
+      choose(view, id)
+    }}
     newRoom={newRoom} canCreate={canCreate} onDelete={requestDelete} onArchive={target => void archiveFromList(target)} archiving={archiving}
     history={history.list} query={query} setQuery={setQuery} error={historyMode ? history.listError : bootError}
     hasCachedData={historyMode ? history.list.length > 0 : rooms.length > 0}
@@ -481,7 +532,7 @@ export default function App() {
               : !boot ? <p role="status" className="m-auto text-t2">正在加载工作台…</p>
                 : filteredRooms.length ? <EmptyState variant="no-room-selected" className="flex-1" />
                   : <EmptyState variant="no-rooms" className="flex-1"
-                    action={{ label: '新建房间', onClick: newRoom, disabled: !canCreate }} />}
+                    action={{ label: '新建房间', onClick: () => newRoom(), disabled: !canCreate }} />}
     </AppShell>
 
     {setup && boot && (setup === 'create' || room) && <RoomFormDialog key={setup === 'edit' ? room?.id : 'new'}

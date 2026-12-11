@@ -1,10 +1,10 @@
-import { Archive, ChevronDown, ExternalLink, Folder, History, Lock, MessageSquare, MoreVertical, Plus, Search, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { Archive, ChevronRight, ChevronsDownUp, ExternalLink, Folder, FolderPlus, History, Lock, MessageSquare, MoreVertical, Plus, Search, X } from 'lucide-react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import antumiLicense from '../../assets/antumi-license.json?url'
 import { cn } from '@/lib/cn'
 import { time, type HistorySummary, type Project, type Room } from '../../types'
 import { Button } from '../ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { EmptyState } from '../ui/empty-state'
 import { Input } from '../ui/input'
 import { Segmented } from '../ui/segmented'
@@ -23,7 +23,7 @@ function RoomRow({ room, selected, disabled, choose, archive, remove }: {
   return <li className={cn('wb-room-row flex h-7 min-w-0 items-center rounded-sm hover:bg-hover', selected && selectedStyle)}>
     <Button variant="ghost" className={cn(rowStyle, 'w-auto flex-1 hover:bg-transparent', selected && 'text-t1')}
       aria-current={selected ? 'page' : undefined} title={room.title} onClick={choose}>
-      <Icon size={15} strokeWidth={1.5} /><span className="truncate">{room.title}</span>
+      <Icon size={15} strokeWidth={1.5} className="shrink-0" /><span className="truncate">{room.title}</span>
     </Button>
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -39,24 +39,68 @@ function RoomRow({ room, selected, disabled, choose, archive, remove }: {
   </li>
 }
 
-export function Sidebar({ projects, project, selectProject, newWorkspace, workspaceReady, picking, rooms, selection, mode, choose, newRoom, canCreate, onDelete, onArchive,
-  archiving, history, query, setQuery, error, hasCachedData, loading, retry, close }: {
-  projects: Project[]; project?: Project; selectProject: (project: Project | undefined) => void
-  newWorkspace: () => void; workspaceReady: boolean; picking: boolean
-  rooms: Room[]; selection?: string; mode: View; choose: (view: View, id?: string) => void
-  newRoom: () => void; canCreate: boolean; onDelete: (room: Room, trigger: HTMLButtonElement | null) => void
-  onArchive: (room: Room) => void; archiving?: string
-  history: HistorySummary[]; query: string; setQuery: (query: string) => void; error?: string; hasCachedData: boolean; loading: boolean; retry: () => void; close?: () => void
+function WorkspaceNode({ project, rooms, selection, selected, expanded, toggle, select, newRoom, canCreate, row }: {
+  project: Project; rooms: Room[]; selection?: string; selected: boolean; expanded: boolean
+  toggle: () => void; select: () => void; newRoom: () => void; canCreate: boolean; row: (room: Room) => ReactNode
 }) {
-  const blockingError = Boolean(error && !hasCachedData)
-  const blockingLoad = !error && loading && !hasCachedData
+  const listId = useId()
   const current = rooms.filter(room => !room.archived)
   const archived = rooms.filter(room => room.archived)
   const archivedGroup = useRef<HTMLDetailsElement>(null)
   const selectedArchived = archived.some(room => room.id === selection)
   useEffect(() => {
     if (selectedArchived && archivedGroup.current) archivedGroup.current.open = true
-  }, [mode, selectedArchived, selection])
+  }, [expanded, selectedArchived, selection])
+
+  return <li className="min-w-0">
+    <div className={cn('group flex min-w-0 items-center rounded-sm hover:bg-hover', selected && selectedStyle)}>
+      <Button variant="ghost" size="icon" aria-expanded={expanded} aria-controls={listId}
+        aria-label={`${expanded ? '收起' : '展开'} ${project.label}`} onClick={toggle}>
+        <ChevronRight size={15} strokeWidth={1.5} className={expanded ? 'rotate-90' : undefined} />
+      </Button>
+      <Button variant="ghost" className={cn(rowStyle, 'w-auto flex-1 px-1', selected && 'text-t1')}
+        title={project.root} aria-current={selected ? 'true' : undefined} onClick={select}>
+        <Folder size={15} strokeWidth={1.5} className="shrink-0" /><span className="truncate">{project.label}</span>
+      </Button>
+      <Button variant="ghost" size="icon" aria-label={`在 ${project.label} 新建房间`} title={`在 ${project.label} 新建房间`}
+        className={cn(!selected && '[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}
+        disabled={!canCreate} onClick={newRoom}>
+        <Plus size={15} strokeWidth={1.5} />
+      </Button>
+    </div>
+    <div id={listId} hidden={!expanded} className="min-w-0 pl-4">
+      {expanded && <>
+        {current.length > 0 && <ul>{current.map(row)}</ul>}
+        {archived.length > 0 && <details ref={archivedGroup}>
+          <summary className="cursor-pointer rounded-sm px-2 py-1 wb-caption text-t2 hover:bg-hover">已归档 ({archived.length})</summary>
+          <ul>{archived.map(row)}</ul>
+        </details>}
+        {rooms.length === 0 && <div className="flex flex-wrap items-center gap-x-1 px-2 wb-caption text-t3">
+          暂无房间<Button variant="ghost" size="sm" disabled={!canCreate} onClick={newRoom}>新建房间</Button>
+        </div>}
+      </>}
+    </div>
+  </li>
+}
+
+export function Sidebar({ projects, project, selectProject, expanded, toggleProject, collapseAll, newWorkspace, workspaceReady, picking, rooms, selection, mode, choose, newRoom, canCreate, onDelete, onArchive,
+  archiving, history, query, setQuery, error, hasCachedData, loading, retry, close }: {
+  projects: Project[]; project?: Project; selectProject: (project: Project) => void
+  expanded: string[]; toggleProject: (id: string) => void; collapseAll: () => void
+  newWorkspace: () => void; workspaceReady: boolean; picking: boolean
+  rooms: Room[]; selection?: string; mode: View; choose: (view: View, id?: string) => void
+  newRoom: (project: Project) => void; canCreate: boolean; onDelete: (room: Room, trigger: HTMLButtonElement | null) => void
+  onArchive: (room: Room) => void; archiving?: string
+  history: HistorySummary[]; query: string; setQuery: (query: string) => void; error?: string; hasCachedData: boolean; loading: boolean; retry: () => void; close?: () => void
+}) {
+  const blockingError = Boolean(error && !hasCachedData)
+  const blockingLoad = !error && loading && !hasCachedData
+  const roomsByProject = new Map<string, Room[]>()
+  for (const room of rooms) {
+    const group = roomsByProject.get(room.project)
+    if (group) group.push(room)
+    else roomsByProject.set(room.project, [room])
+  }
   const filtered = history.filter(item => [item.title, item.caller, item.workerLabel, item.project, item.preview]
     .join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const row = (room: Room) => <RoomRow key={room.id} room={room} selected={selection === room.id} disabled={Boolean(archiving)}
@@ -64,23 +108,14 @@ export function Sidebar({ projects, project, selectProject, newWorkspace, worksp
 
   return <nav aria-label="工作区与会话" className="flex h-full min-h-0 flex-col gap-2 p-3">
     <div className="flex min-w-0 items-center gap-1">
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" className="min-w-0 flex-1 justify-start" title={project?.root} aria-label={picking ? '等待系统窗口' : `选择工作区，当前 ${project?.label ?? '全部工作区'}`} disabled={!workspaceReady || picking}>
-            <Folder size={15} strokeWidth={1.5} className="text-t2" /><span className="flex-1 truncate text-left">{picking ? '等待系统窗口…' : project?.label ?? '全部工作区'}</span>
-            <ChevronDown size={15} strokeWidth={1.5} className="text-t2" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-[var(--radix-dropdown-menu-trigger-width)]">
-          <DropdownMenuItem onSelect={newWorkspace}><Plus size={15} strokeWidth={1.5} />新建工作区</DropdownMenuItem>
-          <DropdownMenuRadioGroup value={project?.id ?? ''} onValueChange={id => selectProject(projects.find(item => item.id === id))}>
-            <DropdownMenuRadioItem value="">全部工作区</DropdownMenuRadioItem>
-            {projects.map(item => <DropdownMenuRadioItem key={item.id} value={item.id} title={item.root}>
-              <span className="truncate">{item.label}</span>
-            </DropdownMenuRadioItem>)}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <h2 className="min-w-0 flex-1 wb-title-sm text-t1">工作区</h2>
+      <Button variant="ghost" size="icon" aria-label="全部折叠" title="全部折叠" onClick={collapseAll}>
+        <ChevronsDownUp size={15} strokeWidth={1.5} />
+      </Button>
+      <Button variant="ghost" size="icon" aria-label="新建工作区" title={picking ? '等待系统窗口…' : '新建工作区'}
+        disabled={!workspaceReady || picking} onClick={newWorkspace}>
+        <FolderPlus size={15} strokeWidth={1.5} />
+      </Button>
       {close && <Button variant="ghost" size="icon" aria-label="关闭会话列表" data-drawer-focus onClick={close}><X size={15} strokeWidth={1.5} /></Button>}
     </div>
 
@@ -99,16 +134,13 @@ export function Sidebar({ projects, project, selectProject, newWorkspace, worksp
       {blockingLoad && <div role="status" aria-label="正在加载" className="grid gap-2 py-2">
         <Skeleton className="h-7" /><Skeleton className="h-7" />
       </div>}
-      {!blockingError && !blockingLoad && (mode === 'rooms' ? <>
-        <h2 className="px-2 py-1 wb-title-sm text-t2">进行中 <span className="tabular-nums">{current.length}</span></h2>
-        {current.length ? <ul>{current.map(row)}</ul> : <EmptyState variant="no-rooms"
-          title={archived.length ? '暂无进行中的房间' : undefined}
-          description={archived.length ? '可以展开下方的已归档房间。' : undefined} />}
-        {archived.length > 0 && <details ref={archivedGroup} className="mt-2">
-          <summary className="cursor-pointer rounded-sm px-2 py-1 wb-title-sm text-t2 hover:bg-hover">已归档 <span className="tabular-nums">{archived.length}</span></summary>
-          <ul>{archived.map(row)}</ul>
-        </details>}
-      </> : filtered.length ? <ul>
+      {!blockingError && !blockingLoad && (mode === 'rooms' ? projects.length ? <ul className="grid gap-1">
+        {projects.map(item => <WorkspaceNode key={item.id} project={item} rooms={roomsByProject.get(item.root) ?? []}
+          selected={project?.id === item.id} selection={selection} expanded={expanded.includes(item.id)}
+          toggle={() => toggleProject(item.id)} select={() => selectProject(item)} newRoom={() => newRoom(item)}
+          canCreate={canCreate} row={row} />)}
+      </ul> : <EmptyState variant="no-rooms" title="暂无工作区" description="选择本机文件夹以创建工作区。"
+        action={{ label: '新建工作区', onClick: newWorkspace, disabled: !workspaceReady || picking }} /> : filtered.length ? <ul>
         {filtered.map(item => <li key={item.id}><Button variant="ghost"
           className={cn(rowStyle, selection === item.id && selectedStyle)}
           title={item.title} aria-current={selection === item.id ? 'page' : undefined}
@@ -121,9 +153,6 @@ export function Sidebar({ projects, project, selectProject, newWorkspace, worksp
         action={query.trim() ? { label: '清除筛选', onClick: () => setQuery('') } : undefined} />)}
     </div>
 
-    {mode === 'rooms' && <Button variant="outline" size="lg" className="w-full border-dashed" onClick={newRoom} disabled={!canCreate}>
-      <Plus size={15} strokeWidth={1.5} />新建房间
-    </Button>}
     <div className="flex flex-wrap justify-between gap-1 border-t border-line pt-2 wb-caption text-t2">
       <a className="inline-flex items-center gap-1 hover:text-t1" href="/"><ExternalLink size={15} strokeWidth={1.5} />原有对话页</a>
       <a className="hover:text-t1" href={antumiLicense} download="antumi-license.json">设计授权</a>
