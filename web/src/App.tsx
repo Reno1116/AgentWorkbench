@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { memberName } from './components/Identity'
-import { control, controlRelay, createWorkspace, decideAction, getFileMeta, mutation, openFile, pickWorkspaceFolder, request, sendRoomMessage, updateRoom, useBootstrap, useRoom, type FolderSelection } from './api'
+import { control, controlRelay, createWorkspace, decideAction, getFileMeta, mutation, openFile, patchSettings, pickWorkspaceFolder, request, sendRoomMessage, updateRoom, useBootstrap, useRoom, type FolderSelection } from './api'
 import { Composer, HistoryMessages, RoomHeader, RoomMessages, relayPaused, TodoBar, type Quote } from './components/room'
 import { ApprovalCard } from './components/room/ApprovalCard'
 import { DeleteRoomDialog, DiffPanel, MembersPanel, RoomFormDialog, SettingsDialog } from './components/panels'
@@ -19,7 +19,7 @@ import { Drawer } from './components/ui/drawer'
 import { EmptyState } from './components/ui/empty-state'
 import { formatDate } from './lib/format'
 import { normalizeSnippet } from './lib/message-menu'
-import { type ChangeRecord, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type RoomSwitches, type Settings, type SettingsFields } from './types'
+import { type ChangeRecord, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type RoomSwitches, type SettingsFields } from './types'
 
 type Route = { kind: 'rooms' | 'history'; id?: string }
 type FileDrawer = FileTarget & { kind: 'file'; previous: DrawerView | null }
@@ -403,9 +403,9 @@ export default function App() {
     setDeleteTarget({ room: target, trigger })
   }
 
-  async function saveSettings(body: SettingsFields) {
+  async function saveSettings(body: Partial<SettingsFields>) {
     if (!boot) return
-    const { settings } = await mutation<{ settings: Settings }>(`${control}/settings`, boot.token, body, 'PATCH')
+    const { settings } = await patchSettings(boot.token, body)
     updateSettings(settings)
   }
 
@@ -597,6 +597,7 @@ export default function App() {
     {folder && <NewWorkspaceDialog key={folder.token} selection={folder} picking={picking} pickerError={pickerError}
       repick={chooseFolder} save={saveWorkspace} close={() => { setFolder(undefined); setPickerError('') }} />}
     {settingsOpen && boot && <SettingsDialog members={allMembers} settings={boot.settings} providers={boot.providers}
+      rooms={rooms} memberTemplates={boot.memberTemplates} tombstones={boot.tombstones}
       token={boot.token} refresh={refresh} save={saveSettings} close={() => setSettingsOpen(false)} />}
     {deleteTarget && <DeleteRoomDialog room={deleteTarget.room} trigger={deleteTarget.trigger} remove={confirmDelete} close={() => setDeleteTarget(undefined)} />}
     {fileMenu && <FileContextMenu request={fileMenu} close={closeFileMenu} onAction={action => void runFileAction(fileMenu.target, action)} />}

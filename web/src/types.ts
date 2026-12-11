@@ -1,7 +1,22 @@
 export type MemberStatus = 'idle' | 'working' | 'awaiting' | 'error' | 'offline' | 'disabled' | 'missing'
+export type MemberProtocol = 'openai' | 'anthropic'
+export type MemberTemplate = { id: string; name: string; protocol: MemberProtocol; baseUrl: string; vendor: string }
+export type MemberTombstone = { label: string; vendor: string; removedAt: string }
 
 export type Member = {
   id: string
+  origin?: 'builtin' | 'custom'
+  kind?: 'api' | 'cli'
+  protocol?: MemberProtocol | null
+  authMode?: 'stored' | 'env' | 'cli'
+  apiKeyEnv?: string | null
+  hasKey?: boolean
+  templateId?: string | null
+  baseUrl?: string | null
+  configState?: 'configured' | 'unconfigured'
+  configReason?: 'ok' | 'no_key' | 'no_model' | 'scope_mismatch' | 'env_missing' | 'cli_missing' | 'cli_unauthed'
+  enabled?: boolean
+  gated?: boolean
   label: string
   displayName?: string
   avatar?: string
@@ -89,9 +104,10 @@ export type MemberProfilePatch = { name?: string | null; avatar?: string | null 
 export type SettingsFields = Pick<RoomSwitches, 'autoStart' | 'onlyChairReads'> & {
   defaultMemberIds: string[]; defaultChair: string; memberOverrides: Record<string, MemberOverride>
   dailyBudget?: number; memberProfiles?: Record<string, MemberProfilePatch>
+  showUnconfiguredMembers?: boolean
 }
 export type Settings = Omit<SettingsFields, 'memberProfiles'> & { schema: 1; memberProfiles?: Record<string, MemberProfile> }
-export type ProviderId = 'glm' | 'deepseek' | 'gala'
+export type ProviderId = string
 export type ProviderInfo = {
   id: ProviderId; configured: boolean; keySource?: 'none' | 'saved' | 'local-claude'
   baseUrl: string; model: string; models: string[]; modelsFetchedAt: string | null; lockedBaseUrl?: string
@@ -126,6 +142,7 @@ export type Bootstrap = {
   token: string; rooms: Room[]; projects: Project[]; members: Member[]; settings: Settings
   roomActivity?: Record<string, number>
   quotas: { accounts: QuotaAccount[] }; providers?: Partial<Record<ProviderId, ProviderInfo>>
+  memberTemplates?: MemberTemplate[]; tombstones?: Record<string, MemberTombstone>
   modelsUpdatedAt?: string | null
   templates?: RoomTemplate[]
 }

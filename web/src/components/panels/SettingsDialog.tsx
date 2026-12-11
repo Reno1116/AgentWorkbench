@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ApiError, fetchProviderModels, refreshCatalog, updateProvider } from '../../api'
-import type { Member, MemberOverride, MemberProfilePatch, ProviderId, ProviderInfo, RoomRoster, Settings, SettingsFields } from '../../types'
+import { ApiError, deleteMember, deleteMemberKey, patchMember, refreshCatalog } from '../../api'
+import type { Member, MemberOverride, MemberProfilePatch, MemberTemplate, MemberTombstone, ProviderInfo, Room, RoomRoster, Settings, SettingsFields } from '../../types'
 import { effortLabel, effortsForModel, isKnownEfforts, joinAgyModel, parseAgyModel, selectAgyEffort, splitAgyModel } from '../../lib/efforts'
-import { Icon } from '../Icon'
 import { AccountBadge, Avatar, memberName } from '../Identity'
 import { X } from 'lucide-react'
 import { RelaySwitches, RosterFields } from './RoomFormDialog'
@@ -11,6 +10,11 @@ import { Card } from '../ui/card'
 import { Dialog } from '../ui/dialog'
 import { Input } from '../ui/input'
 import { Segmented } from '../ui/segmented'
+import { Content as InlineDropdownContent } from '@radix-ui/react-dropdown-menu'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
+import { Badge } from '../ui/badge'
+import { Switch } from '../ui/switch'
+import { AddChannelDialog, configReasons, protocolLabels } from './AddChannelDialog'
 import { ModelField } from './ModelField'
 import { AppearanceSettingsCard } from '../../theme/AppearanceSettingsCard'
 
@@ -73,7 +77,7 @@ async function prepareAvatar(file: File) {
   }
 }
 
-const providerOrder: ProviderId[] = ['gala', 'glm', 'deepseek']
+const providerOrder = ['gala', 'glm', 'deepseek']
 
 function hasCatalog(member: Member) {
   return Boolean(member.modelsSource && member.modelsSource !== 'preset')
@@ -85,95 +89,6 @@ function catalogError(error: unknown) {
     if (error.code === 'PROVIDER_UNCONFIGURED') return '请先保存渠道凭据，再刷新模型列表'
   }
   return '暂时无法刷新模型列表，请检查渠道配置后重试'
-}
-
-function ProviderConfigForm({ provider, token, refresh }: {
-  provider: ProviderInfo; token: string; refresh: () => Promise<void>
-}) {
-  const keyInput = useRef<HTMLInputElement>(null)
-  const [hasKey, setHasKey] = useState(false)
-  const [addressDraft, setAddressDraft] = useState<string>()
-  const [modelDraft, setModelDraft] = useState<string>()
-  const [action, setAction] = useState<'save' | 'clear' | 'models'>()
-  const [feedback, setFeedback] = useState<Feedback>()
-  const { id, lockedBaseUrl, keySource } = provider
-  const baseUrl = lockedBaseUrl ?? addressDraft ?? provider.baseUrl
-  const model = modelDraft ?? provider.model
-  const addressChanged = baseUrl.trim().replace(/\/+$/, '') !== provider.baseUrl
-  const mustReplaceKey = !lockedBaseUrl && addressChanged && provider.configured
-  const disabled = Boolean(action)
-
-  async function save(clear = false) {
-    if (action || (!clear && mustReplaceKey && !hasKey)) return
-    setAction(clear ? 'clear' : 'save')
-    setFeedback(undefined)
-    try {
-      const apiKey = keyInput.current?.value.trim()
-      await updateProvider(id, token, clear ? { clearKey: true } : {
-        model, ...(!lockedBaseUrl && { baseUrl }), ...(apiKey && { apiKey }),
-      })
-      if (keyInput.current) keyInput.current.value = ''
-      setHasKey(false)
-      if (!clear) {
-        setAddressDraft(undefined)
-        setModelDraft(undefined)
-      }
-      await refresh()
-      setFeedback({ success: true, text: clear ? '已清除已保存的 Key' : '渠道配置已保存' })
-    } catch {
-      setFeedback({ success: false, text: clear ? '清除 Key 失败，请重试' : '保存渠道配置失败，请检查 Key、接口地址和模型 ID' })
-    } finally { setAction(undefined) }
-  }
-
-  async function pullModels() {
-    if (action) return
-    setAction('models')
-    setFeedback(undefined)
-    try {
-      const { fetchedCount } = await fetchProviderModels(id, token)
-      await refresh()
-      setFeedback({ success: true, text: fetchedCount ? `已获取 ${fetchedCount} 个模型` : '接口未返回可选模型，可手填模型 ID' })
-    } catch (error) {
-      setFeedback({ success: false, text: catalogError(error) })
-    } finally { setAction(undefined) }
-  }
-
-  return <form className="grid gap-3 rounded-md border border-line p-3" aria-label={`${id} API 配置`}
-    onSubmit={event => { event.preventDefault(); void save() }}>
-    <div className="grid min-w-0 gap-1 wb-caption text-t2">
-      <label htmlFor={`${id}-key`}>API Key</label>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <Input ref={keyInput} id={`${id}-key`} type="password" autoComplete="new-password" maxLength={512} disabled={disabled}
-          placeholder={provider.configured ? '已加密保存，留空保留当前 Key' : '输入 API Key'}
-          onChange={event => setHasKey(Boolean(event.target.value.trim()))} />
-        <Button type="button" disabled={disabled || !provider.configured} onClick={() => void save(true)}>
-          {action === 'clear' ? '清除中…' : '清除 Key'}
-        </Button>
-      </div>
-      {id === 'gala' && keySource === 'local-claude' && <p>当前复用本机 Claude 凭据（也可填写自己的公司 Key 覆盖）</p>}
-    </div>
-    <label className="grid min-w-0 gap-1 wb-caption text-t2">
-      <span className="flex items-center gap-1">{lockedBaseUrl && <Icon name="gateway" size={15} />}Base URL</span>
-      <Input inputMode="url" spellCheck={false} value={baseUrl} required readOnly={Boolean(lockedBaseUrl)} disabled={disabled}
-        onChange={event => setAddressDraft(event.target.value)} />
-      {mustReplaceKey && <small className="wb-caption text-warn">修改地址需同时填写新 Key 或先清除旧 Key</small>}
-    </label>
-    <div className="grid min-w-0 gap-1 wb-caption text-t2">
-      <span>渠道默认模型</span>
-      <ModelField member={{ label: `${id} 渠道默认`, supportedModels: addressChanged ? [] : provider.models, allowCustomModel: true }}
-        value={model} disabled={disabled} change={setModelDraft} />
-    </div>
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {feedback && <p className={feedback.success ? 'wb-caption text-ok' : 'wb-caption text-danger'}
-        role={feedback.success ? 'status' : 'alert'}>{feedback.text}</p>}
-      <Button type="button" title="使用已保存的渠道配置拉取" disabled={disabled || addressChanged} onClick={() => void pullModels()}>
-        {action === 'models' ? '拉取中…' : '拉取模型列表'}
-      </Button>
-      <Button size="lg" variant="primary" type="submit" disabled={disabled || (mustReplaceKey && !hasKey)}>
-        {action === 'save' ? '保存中…' : '保存配置'}
-      </Button>
-    </div>
-  </form>
 }
 
 export function ModelEffortFields({ member, override, change, disabled, confirmCustom, defaultLabel }: {
@@ -231,55 +146,69 @@ export function ModelEffortFields({ member, override, change, disabled, confirmC
   </div>
 }
 
-function ModelSettingsRow({ member, provider, token, refresh, pull, refreshing, override, change, disabled }: {
-  member: Member; provider?: ProviderInfo; token: string; refresh: () => Promise<void>
-  pull: () => Promise<void>; refreshing: boolean
+function qualified(member: Member) {
+  return member.configState !== 'unconfigured' && member.enabled !== false
+}
+
+function ModelSettingsRow({ member, pull, refreshing, override, change, disabled, configure, toggle, remove }: {
+  member: Member; pull?: () => Promise<void>; refreshing: boolean
   override: MemberOverride; change: (value: MemberOverride) => void; disabled: boolean
+  configure: () => void; toggle: () => void; remove: (kind: 'channel' | 'key') => void
 }) {
-  const [expanded, setExpanded] = useState(false)
   const [error, setError] = useState('')
-  const { id, label, modelsStale, writeTransport } = member
-  const canRefresh = hasCatalog(member)
+  const { id, label, modelsStale, enabled, configState, configReason } = member
+  const custom = member.origin === 'custom'
+  const unconfigured = configState === 'unconfigured'
 
   async function refreshModels() {
-    if (refreshing) return
     setError('')
-    try {
-      await pull()
-    } catch (error) {
-      setError(catalogError(error))
-    }
+    try { await pull?.() } catch (error) { setError(catalogError(error)) }
   }
 
-  return <div className="grid min-w-0 gap-2 py-2">
+  return <div className={`grid min-w-0 gap-2 py-2 ${enabled === false ? 'opacity-60' : ''}`}>
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <Avatar id={id} accountKind={member.accountKind} vendor={member.vendor} src={member.avatar} small />
       <strong className="min-w-0 truncate wb-title-md" title={label}>{memberName(member)}</strong>
       <AccountBadge kind={member.accountKind} />
-      {writeTransport && <span className="wb-caption text-t2">{writeTransport === 'broco' ? '聊天直连 · 写入走 broco' : '仅聊天'}</span>}
+      {member.protocol && <Badge>{protocolLabels[member.protocol]}</Badge>}
+      {member.authMode === 'env' && <Badge title={member.apiKeyEnv ?? undefined}>环境变量</Badge>}
+      {enabled === false && <Badge>已停用</Badge>}
+      {member.gated && <Badge variant="warn">门禁关闭</Badge>}
+      <span className={`inline-flex items-center gap-1 wb-caption ${unconfigured ? 'text-warn' : 'text-ok'}`}>
+        <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+        {unconfigured ? (configReason && configReasons[configReason]) || '未配置' : '已配置'}
+      </span>
       <div className="ml-auto flex gap-1">
-        {canRefresh && <Button type="button" size="sm" disabled={disabled || refreshing} aria-label={`刷新 ${label} 模型列表`}
+        {pull && <Button size="sm" disabled={disabled || refreshing} aria-label={`刷新 ${label} 模型列表`}
           onClick={() => void refreshModels()}>{refreshing ? '刷新中…' : '刷新'}</Button>}
-        {provider && <Button type="button" size="sm" disabled={disabled} aria-expanded={expanded} aria-controls={`provider-config-${id}`}
-          onClick={() => setExpanded(value => !value)}>{expanded ? '收起配置' : '配置 Key'}</Button>}
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild><Button size="sm" aria-label={`${label} 操作`} disabled={disabled}>⋯</Button></DropdownMenuTrigger>
+          {/* Keep the menu inside the native modal's top layer. */}
+          <InlineDropdownContent align="end" sideOffset={4}
+            className="z-40 min-w-32 rounded-md border border-line bg-raised p-1 wb-body text-t1 shadow-lg">
+            <DropdownMenuItem onSelect={configure}>{custom ? '编辑' : '重新配置'}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={toggle}>{enabled === false ? '启用' : '停用'}</DropdownMenuItem>
+            {custom && <DropdownMenuItem className="text-danger" onSelect={() => remove('channel')}>删除</DropdownMenuItem>}
+            {!custom && (member.kind ?? member.accessType) === 'api' && member.hasKey &&
+              <DropdownMenuItem className="text-danger" onSelect={() => remove('key')}>清除 Key</DropdownMenuItem>}
+          </InlineDropdownContent>
+        </DropdownMenu>
       </div>
     </div>
-    <ModelEffortFields member={member} override={override} change={change} disabled={disabled} />
-    {canRefresh && modelsStale && <p className="wb-caption text-t2">模型列表需要更新，可点击「刷新」</p>}
+    <ModelEffortFields member={member} override={override} change={change} disabled={disabled || !qualified(member)} />
+    {pull && modelsStale && <p className="wb-caption text-t2">模型列表需要更新，可点击「刷新」</p>}
     {error && <p className="wb-caption text-danger" role="alert">{error}</p>}
-    {provider && <div id={`provider-config-${id}`} hidden={!expanded}>
-      {expanded && <ProviderConfigForm provider={provider} token={token} refresh={refresh} />}
-    </div>}
   </div>
 }
 
-export function SettingsDialog({ members, settings, providers, token, refresh, save, close }: {
-  members: Member[]; settings: Settings; providers?: Partial<Record<ProviderId, ProviderInfo>>; token: string; refresh: () => Promise<void>
-  save: (value: SettingsFields) => Promise<void>; close: () => void
+export function SettingsDialog({ members, settings, providers, rooms, memberTemplates, tombstones, token, refresh, save, close }: {
+  members: Member[]; settings: Settings; providers?: Partial<Record<string, ProviderInfo>>; token: string; refresh: () => Promise<void>
+  rooms: Room[]; memberTemplates?: MemberTemplate[]; tombstones?: Record<string, MemberTombstone>
+  save: (value: Partial<SettingsFields>) => Promise<void>; close: () => void
 }) {
   const [tab, setTab] = useState<SettingsTab>('workbench')
   const [roster, setRoster] = useState<RoomRoster>({ memberIds: settings.defaultMemberIds, chair: settings.defaultChair })
-  const [overrides, setOverrides] = useState(settings.memberOverrides)
+  const [overrides, setOverrides] = useState<Record<string, MemberOverride>>({})
   const [switches, setSwitches] = useState({ autoStart: settings.autoStart ?? false, onlyChairReads: settings.onlyChairReads ?? false })
   const [dailyBudget, setDailyBudget] = useState(String(settings.dailyBudget ?? 60))
   const [pending, setPending] = useState(false)
@@ -288,14 +217,63 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({})
   const processing = Object.values(uploads).some(Boolean)
   const [feedback, setFeedback] = useState<Feedback>()
-  const dismiss = () => { if (!pending) close() }
+  const [channelDialog, setChannelDialog] = useState<{ target?: Member }>()
+  const [confirmation, setConfirmation] = useState<{ member: Member; kind: 'channel' | 'key' }>()
+  const [channelBusy, setChannelBusy] = useState(false)
+  const [channelError, setChannelError] = useState('')
+  const showUnconfigured = Boolean(settings.showUnconfiguredMembers)
+  const busy = pending || channelBusy
+  const dismiss = () => { if (!busy) close() }
+  const activeIds = new Set(members.map(member => member.id))
+  const retainedIds = [...new Set([...settings.defaultMemberIds, ...roster.memberIds])]
+  const rosterMembers = members.filter(member => qualified(member) || retainedIds.includes(member.id)).map(member => {
+    if (qualified(member)) return member
+    const reason = member.enabled === false ? '已停用' : configReasons[member.configReason ?? 'no_key']
+    return { ...member, displayName: `${memberName(member)}（${reason}）` }
+  })
+  const rosterIds = roster.memberIds.filter(id => activeIds.has(id) || !tombstones?.[id])
+  const visibleRoster = { memberIds: rosterIds, chair: rosterIds.includes(roster.chair) ? roster.chair : rosterIds[0] ?? '' }
+  const roomReferences = confirmation ? rooms.filter(room => {
+    const { id } = confirmation.member
+    return room.memberIds.includes(id) || room.chair === id || room.guests?.includes(id) || Boolean(room.roster?.[id])
+  }).length : 0
+
+  async function changeChannel(action: () => Promise<unknown>, sync = true) {
+    setChannelBusy(true)
+    setChannelError('')
+    try {
+      await action()
+      if (sync) await refresh()
+      setConfirmation(undefined)
+    } catch (error) {
+      setChannelError(error instanceof Error ? error.message : '操作失败，请重试')
+    } finally { setChannelBusy(false) }
+  }
+
+  function confirmChannelChange() {
+    if (!confirmation) return
+    const { member: { id }, kind } = confirmation
+    void changeChannel(async () => {
+      if (kind === 'key') {
+        await deleteMemberKey(token, id)
+        return
+      }
+      await deleteMember(token, id)
+      setRoster(current => {
+        const memberIds = current.memberIds.filter(item => item !== id)
+        return { memberIds, chair: current.chair === id ? memberIds[0] ?? '' : current.chair }
+      })
+    })
+  }
 
   const [refreshingIds, setRefreshingIds] = useState<string[]>([])
   const [catalogFeedback, setCatalogFeedback] = useState<Feedback>()
   const autoRefreshStarted = useRef(false)
   const refreshable = members.filter(member => {
-    const provider = providers?.[member.id as ProviderId]
-    return hasCatalog(member) && (member.accessType !== 'api' || provider?.configured || provider?.keySource === 'local-claude')
+    const provider = providers?.[member.id]
+    return hasCatalog(member) && qualified(member) && (
+      member.configState === 'configured' || member.accessType !== 'api' || provider?.configured || provider?.keySource === 'local-claude'
+    )
   })
 
   async function pullCatalogs(ids: string[], syncOnFailure = false) {
@@ -328,8 +306,8 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
     }
   }
 
-  function updateOverride(id: string, next: Partial<MemberOverride>) {
-    setOverrides(current => ({ ...current, [id]: { ...(current[id] ?? defaultOverride), ...next } }))
+  function updateOverride(id: string, next: MemberOverride) {
+    setOverrides(current => ({ ...current, [id]: next }))
     setFeedback(undefined)
   }
 
@@ -352,18 +330,20 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (pending || processing) return
+    if (busy || processing) return
     setPending(true)
     setFeedback(undefined)
     try {
       await save({
-        defaultMemberIds: roster.memberIds, defaultChair: roster.chair, memberOverrides: overrides,
+        defaultMemberIds: visibleRoster.memberIds, defaultChair: visibleRoster.chair,
+        memberOverrides: Object.fromEntries(Object.entries(overrides).filter(([id]) => activeIds.has(id))),
         ...switches, dailyBudget: Number(dailyBudget), memberProfiles: Object.fromEntries(
-          Object.entries(profiles).map(([id, profile]) => [id, {
+          Object.entries(profiles).filter(([id]) => activeIds.has(id)).map(([id, profile]) => [id, {
             ...profile, ...(typeof profile.name === 'string' && !/\p{Cc}/u.test(profile.name) && { name: profile.name.trim() }),
           }]),
         ),
       })
+      setOverrides({})
       setProfiles({})
       setFeedback({ success: true, text: '设置已保存' })
     } catch (error) {
@@ -371,7 +351,7 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
     } finally { setPending(false) }
   }
 
-  return <Dialog label="工作台设置" onDismiss={dismiss} className="w-[720px] overflow-hidden">
+  return <><Dialog label="工作台设置" onDismiss={dismiss} className="w-[720px] overflow-hidden">
     <div className="flex max-h-[calc(100dvh-34px)] flex-col">
       <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
         <h2 className="wb-title-lg">工作台设置</h2>
@@ -386,7 +366,7 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
             <h3 className="wb-title-md" id="member-profiles-heading">成员头像与名称</h3>
             <p className="wb-caption text-t2">仅改显示名，不影响 @id 点名</p>
             <div className="divide-y divide-line">
-              {members.map(member => {
+              {members.filter(member => qualified(member) || settings.memberProfiles?.[member.id] || profiles[member.id]).map(member => {
                 const { id, vendor, accountKind } = member
                 const draft = profiles[id]
                 const avatar = draft?.avatar === null ? undefined : draft?.avatar ?? member.avatar
@@ -423,7 +403,7 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
           </Card>}
           {tab === 'workbench' && <Card className="grid gap-2" aria-labelledby="room-defaults-heading">
             <h3 className="wb-title-md" id="room-defaults-heading">新建房间默认配置</h3>
-            <RosterFields members={members} roster={roster} disabled={pending} label="默认同台成员" chairLabel="默认总控" change={value => { setRoster(value); setFeedback(undefined) }} />
+            <RosterFields members={rosterMembers} roster={visibleRoster} disabled={pending} label="默认同台成员" chairLabel="默认总控" change={value => { setRoster(value); setFeedback(undefined) }} />
               <RelaySwitches value={switches} disabled={pending} prefix="默认"
                 change={(key, checked) => { setSwitches(current => ({ ...current, [key]: checked })); setFeedback(undefined) }} />
               <div><label className="grid max-w-64 gap-1 wb-caption text-t2">房间每日调用上限（0 表示不限）
@@ -434,28 +414,44 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
         </form>
         {tab === 'personalization' && <AppearanceSettingsCard />}
         {tab === 'workbench' && <Card className="grid gap-3" aria-labelledby="adapter-settings-heading">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="wb-title-md" id="adapter-settings-heading">模型与推理强度</h3>
-            <Button type="button" size="sm" disabled={pending || !refreshable.length || Boolean(refreshingIds.length)}
-              onClick={() => void refreshAll()}>刷新全部</Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="wb-title-md" id="adapter-settings-heading">模型渠道</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1 wb-caption text-t2">
+                <Switch checked={showUnconfigured} disabled={busy}
+                  onCheckedChange={next => void changeChannel(() => save({ showUnconfiguredMembers: next }), false)} />
+                显示未配置渠道
+              </label>
+              <Button size="sm" disabled={busy || !refreshable.length || Boolean(refreshingIds.length)}
+                onClick={() => void refreshAll()}>刷新全部</Button>
+              <Button size="sm" variant="primary" disabled={busy}
+                onClick={() => { setChannelError(''); setChannelDialog({}) }}>+ 添加</Button>
+            </div>
           </div>
           {catalogFeedback && <p className={catalogFeedback.success ? 'wb-caption text-ok' : 'wb-caption text-danger'}
             role="status">{catalogFeedback.text}</p>}
+          {channelError && !confirmation && <p className="wb-caption text-danger" role="alert">{channelError}</p>}
           {[
-            { title: '官方 CLI（订阅 / 公司独立通道）', members: members.filter(member => member.accessType !== 'api') },
-            { title: 'API Key 渠道', members: providerOrder.flatMap(id => members.filter(member => member.accessType === 'api' && member.id === id)) },
-          ].map(group => <section key={group.title} className="grid gap-1">
+            { title: '内置 · 已配置', members: members.filter(member => member.origin !== 'custom' &&
+              (member.configState !== 'unconfigured' || member.enabled === false)) },
+            { title: '自定义', members: members.filter(member => member.origin === 'custom' &&
+              (member.configState !== 'unconfigured' || member.enabled === false || showUnconfigured)) },
+            { title: '内置 · 未配置', members: showUnconfigured ? members.filter(member => member.origin !== 'custom' &&
+              member.configState === 'unconfigured' && member.enabled !== false) : [] },
+          ].filter(group => group.members.length).map(group => <section key={group.title} className="grid gap-1">
             <h4 className="wb-title-sm text-t2">{group.title}</h4>
             <div className="divide-y divide-line">
               {group.members.map(member => <ModelSettingsRow key={member.id} member={member}
-                provider={member.accessType === 'api' ? providers?.[member.id as ProviderId] : undefined}
                 refreshing={refreshingIds.includes(member.id)}
-                pull={async () => {
+                pull={refreshable.includes(member) ? async () => {
                   const [result] = await pullCatalogs([member.id])
                   if (result.status === 'rejected') throw result.reason
-                }}
-                token={token} refresh={refresh} override={overrides[member.id] ?? defaultOverride}
-                change={value => updateOverride(member.id, value)} disabled={pending} />)}
+                } : undefined}
+                configure={() => { setChannelError(''); setChannelDialog({ target: member }) }}
+                toggle={() => void changeChannel(() => patchMember(token, member.id, { enabled: member.enabled === false }))}
+                remove={kind => { setChannelError(''); setConfirmation({ member, kind }) }}
+                override={overrides[member.id] ?? settings.memberOverrides[member.id] ?? defaultOverride}
+                change={value => updateOverride(member.id, value)} disabled={busy} />)}
             </div>
           </section>)}
         </Card>}
@@ -463,8 +459,26 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-2">
         {feedback && <p className={feedback.success ? 'wb-caption text-ok' : 'wb-caption text-danger'} role={feedback.success ? 'status' : 'alert'}>{feedback.text}</p>}
         <Button type="button" onClick={dismiss} disabled={pending}>关闭</Button>
-        <Button size="lg" variant="primary" type="submit" form="workbench-settings-form" disabled={pending || processing || roster.memberIds.length < 2}>{pending ? '保存中' : '保存设置'}</Button>
+        <Button size="lg" variant="primary" type="submit" form="workbench-settings-form" disabled={busy || processing || visibleRoster.memberIds.length < 2}>{pending ? '保存中' : '保存设置'}</Button>
       </div>
     </div>
   </Dialog>
+  {channelDialog && <AddChannelDialog members={members} templates={memberTemplates ?? []} target={channelDialog.target}
+    providers={providers} settings={settings} token={token} refresh={refresh} close={() => setChannelDialog(undefined)} />}
+  {confirmation && <Dialog label={confirmation.kind === 'key' ? '清除 Key' : '删除模型渠道'}
+    onDismiss={() => { if (!channelBusy) setConfirmation(undefined) }}>
+    <div className="grid gap-3 p-4">
+      <h2 className="wb-title-lg">{confirmation.kind === 'key' ? '清除 Key' : '删除模型渠道'} · {memberName(confirmation.member)}</h2>
+      <p className="wb-body text-t2">{confirmation.kind === 'key' ? '清除后需重新配置渠道凭据。' :
+        `该渠道当前被 ${roomReferences} 个房间引用，删除后这些房间将显示为「已移除」，历史消息保留原名称。`}</p>
+      {channelError && <p className="wb-caption text-danger" role="alert">{channelError}</p>}
+      <div className="flex justify-end gap-2">
+        <Button disabled={channelBusy} onClick={() => setConfirmation(undefined)}>取消</Button>
+        <Button variant="danger" disabled={channelBusy} onClick={confirmChannelChange}>
+          {channelBusy ? '处理中…' : confirmation.kind === 'key' ? '确认清除' : '确认删除'}
+        </Button>
+      </div>
+    </div>
+  </Dialog>}
+  </>
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Bootstrap, ChatMessage, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
 import type { ApprovalDecision, ApprovalRecord, ApprovalTier, ChangeDiff, ChangeRecord, Member, MessageRead, PendingAction, RelayState, SendMessageReceipt } from './types'
 import type { FileMeta, FileOpenMode, FileTarget } from './types'
+import type { MemberProtocol, MemberTemplate, MemberTombstone, SettingsFields } from './types'
 
 type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
   templates?: (Omit<NonNullable<Bootstrap['templates']>[number], 'label'> & { title?: string; label?: string })[]
@@ -75,6 +76,61 @@ export function updateProvider(id: ProviderId, token: string, patch: ProviderPat
 
 export function fetchProviderModels(id: ProviderId, token: string) {
   return mutation<{ provider: ProviderInfo; fetchedCount: number }>(`${control}/providers/${id}/models`, token, {})
+}
+
+type ChannelAuth = { authMode: 'stored'; apiKey?: string; apiKeyEnv?: never }
+  | { authMode: 'env'; apiKeyEnv: string; apiKey?: never }
+type ChannelFields = { label: string; baseUrl: string; model: string; effort?: string }
+type ChannelPatch = Partial<ChannelFields> & { enabled?: boolean } & (
+  ChannelAuth | { authMode?: never; apiKey?: string; apiKeyEnv?: never }
+)
+type DraftResult = {
+  ok: boolean; models: string[]; modelListSupported: boolean; latencyMs: number
+  error?: { code: string; message: string }
+}
+
+export function listMembers(token: string) {
+  return request<{ members: Member[]; tombstones: Record<string, MemberTombstone> }>(`${control}/members`, {
+    headers: { 'X-Control-Token': token }, cache: 'no-store',
+  })
+}
+
+export function listMemberTemplates() {
+  return request<{ templates: MemberTemplate[] }>(`${control}/member-templates`)
+}
+
+export function testMemberDraft(token: string, body: {
+  protocol: MemberProtocol; baseUrl: string; apiKey?: string; apiKeyEnv?: string; memberId?: string; model?: string
+}) {
+  return mutation<DraftResult>(`${control}/members/test`, token, body)
+}
+
+export function createMember(token: string, body: ChannelFields & ChannelAuth & {
+  protocol: MemberProtocol; templateId?: string
+}) {
+  const { apiKey, apiKeyEnv, ...fields } = body
+  return mutation<{ member: Member }>(`${control}/members`, token, {
+    ...fields, ...(fields.authMode === 'env' ? { apiKeyEnv } : { apiKey }),
+  })
+}
+
+export function patchMember(token: string, id: string, body: ChannelPatch) {
+  const { apiKey, apiKeyEnv, ...fields } = body
+  return mutation<{ member: Member }>(`${control}/members/${encodeURIComponent(id)}`, token, {
+    ...fields, ...(fields.authMode === 'env' ? { apiKeyEnv } : { apiKey }),
+  }, 'PATCH')
+}
+
+export function deleteMemberKey(token: string, id: string) {
+  return mutation<{ member: Member }>(`${control}/members/${encodeURIComponent(id)}/key`, token, {}, 'DELETE')
+}
+
+export function deleteMember(token: string, id: string) {
+  return mutation<{ removed: string; tombstone: MemberTombstone }>(`${control}/members/${encodeURIComponent(id)}`, token, {}, 'DELETE')
+}
+
+export function patchSettings(token: string, body: Partial<SettingsFields>) {
+  return mutation<{ settings: Settings }>(`${control}/settings`, token, body, 'PATCH')
 }
 
 export function refreshCatalog(id: string, token: string) {
