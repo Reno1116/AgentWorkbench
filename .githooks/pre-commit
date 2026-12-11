@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+set -e
+
+if ! npm run check; then
+  printf '%s\n' '架构检查失败，提交已拦截。修正上述问题后重新运行 npm run check。' >&2
+  exit 1
+fi

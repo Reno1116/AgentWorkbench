@@ -189,7 +189,7 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
   const candidates = members.filter(member => isMemberEligible(member)
     || (room?.memberIds.includes(member.id) && roster.memberIds.includes(member.id)))
 
-  return <Dialog label={heading} onDismiss={() => { if (!pending) close() }} className="w-[520px]">
+  return <Dialog label={heading} onDismiss={() => { if (!pending) close() }} size="md">
     <form className="grid gap-4 p-4" onSubmit={handleSubmit}>
       <header className="flex items-center justify-between gap-2">
         <h2 className="wb-title-lg">{heading}</h2>

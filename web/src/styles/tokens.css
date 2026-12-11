@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../dev";
 
 @theme static {
   --color-win:         #17171a;
@@ -20,10 +21,31 @@
   --color-warn:        #ffd60a;
   --color-danger:      #ff453a;
   --color-info:        #64d2ff;
+  --color-ok-soft:     #30d1581f;
+  --color-warn-soft:   #ffd60a1f;
+  --color-danger-soft: #ff453a1f;
+  --color-info-soft:   #64d2ff1f;
 
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable",
                "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
   --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  --text-title-lg: 15px;
+  --text-title-lg--line-height: 20px;
+  --text-title-lg--font-weight: 600;
+  --text-title-md: 13px;
+  --text-title-md--line-height: 18px;
+  --text-title-md--font-weight: 600;
+  --text-title-sm: 11px;
+  --text-title-sm--line-height: 14px;
+  --text-title-sm--font-weight: 600;
+  --text-title-sm--letter-spacing: .04em;
+  --text-body: 13px;
+  --text-body--line-height: 20px;
+  --text-body--font-weight: 400;
+  --text-caption: 11px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 400;
 
   --radius-lg: 12px;
   --radius-md: 8px;
@@ -37,4 +59,11 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 48px;
+
+  --size-dialog-sm: 400px;
+  --size-dialog-md: 520px;
+  --size-dialog-lg: 720px;
+  --width-reading: 840px;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 35%);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 50%);
 }

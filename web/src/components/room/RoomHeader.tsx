@@ -51,7 +51,7 @@ export function RoomHeader({ room, chair, members, running, runningMembers, awai
       </Button>
       <Button size="sm" variant="ghost" className="shrink-0" onClick={onSettings}><Icon name="settings" size={15} />房间设置</Button>
     </div>
-    {modelsOpen && <Dialog label="房间模型" onDismiss={closeModels}>
+    {modelsOpen && <Dialog label="房间模型" size="md" onDismiss={closeModels}>
       <div className="grid gap-2 p-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="wb-title-lg">房间模型</h2>

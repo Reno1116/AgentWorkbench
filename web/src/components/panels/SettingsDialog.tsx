@@ -351,7 +351,7 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
     } finally { setPending(false) }
   }
 
-  return <><Dialog label="工作台设置" onDismiss={dismiss} className="w-[720px] overflow-hidden">
+  return <><Dialog label="工作台设置" onDismiss={dismiss} size="lg" className="overflow-hidden">
     <div className="flex max-h-[calc(100dvh-34px)] flex-col">
       <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
         <h2 className="wb-title-lg">工作台设置</h2>
@@ -466,7 +466,7 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
   {channelDialog && <AddChannelDialog members={members} templates={memberTemplates ?? []} target={channelDialog.target}
     providers={providers} settings={settings} token={token} refresh={refresh} close={() => setChannelDialog(undefined)} />}
   {confirmation && <Dialog label={confirmation.kind === 'key' ? '清除 Key' : '删除模型渠道'}
-    onDismiss={() => { if (!channelBusy) setConfirmation(undefined) }}>
+    size="sm" onDismiss={() => { if (!channelBusy) setConfirmation(undefined) }}>
     <div className="grid gap-3 p-4">
       <h2 className="wb-title-lg">{confirmation.kind === 'key' ? '清除 Key' : '删除模型渠道'} · {memberName(confirmation.member)}</h2>
       <p className="wb-body text-t2">{confirmation.kind === 'key' ? '清除后需重新配置渠道凭据。' :

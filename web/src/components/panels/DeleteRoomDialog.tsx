@@ -19,7 +19,7 @@ export function DeleteRoomDialog({ room, trigger, remove, close }: {
     finally { setPending(false) }
   }
 
-  return <Dialog label="确认删除房间" returnFocus={trigger} className="w-[400px]" onDismiss={() => { if (!pending) close() }}>
+  return <Dialog label="确认删除房间" returnFocus={trigger} size="sm" onDismiss={() => { if (!pending) close() }}>
     <form className="grid gap-3 p-4 wrap-anywhere" onSubmit={confirm}>
       <h2 className="wb-title-lg">删除房间</h2>
       <p>「<strong>{room.title}</strong>」的聊天记录和会话数据将永久删除，无法恢复。</p>

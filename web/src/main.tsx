@@ -5,4 +5,9 @@ import './styles/tokens.css'
 import './styles/app.css'
 
 initAppearance()
-createRoot(document.getElementById('root')!).render(<App />)
+const root = createRoot(document.getElementById('root')!)
+if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('gallery') === '1') {
+  void import('./dev/Gallery').then(({ Gallery }) => root.render(<Gallery />))
+} else {
+  root.render(<App />)
+}

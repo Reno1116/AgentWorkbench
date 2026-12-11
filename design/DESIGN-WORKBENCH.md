@@ -1,54 +1,70 @@
-# AgentDialogue Workbench 设计规范（macOS 深色 · Tailwind v4 + shadcn）
+# Workbench 前端设计速查
 
-> 本文档为 Workbench 前端（`web/src/`）的唯一设计事实来源。后续 M3/M4 及所有扩展功能必须严格遵守本规范，禁止再发明新的色值、字号或独立卡片变体。
+## 1. 视觉方向与外观双轨
 
-## 1. 视觉方向与核心原则
-- **定位**：macOS 原生桌面工作台风格的深色多模型协作端（克制、紧凑、高信息密度、低视觉噪音）。
-- **默认主题**：暖/中性深色主视觉；所有页面、抽屉、弹窗统一使用本规范语义 Token。
-- **Tailwind v4 层级铁律**：所有全局基础重置必须放在 `@layer base` 中，禁止在无 `@layer` 的顶层样式中对 `button`/`input`/`h1`/`p` 等元素设置 `margin`/`padding`，以免覆盖 Tailwind 工具类。
+采用 macOS 深色桌面工作台风格。靠表面层级与单条分隔线建立结构，保持紧凑的信息密度。强调色用于主操作、焦点和选中态，状态色用于短标签及局部浅底。
 
-## 2. 颜色与材质 Token（`web/src/styles/tokens.css` `@theme`）
-| Token | 色值 | 用途 |
+| 场景 | 决策 |
+|---|---|
+| UI 壳层 · 侧栏、顶栏、抽屉、弹窗、表单控件 | 使用 `web/src/styles/tokens.css` 的固定语义 token。外观设置禁止改变壳层的字号、颜色、尺寸或结构 |
+| 阅读内容区 · 消息正文及署名、Markdown、代码块、消息输入正文 | `web/src/theme/appearance.ts` 通过 `--aw-fs-*` 与 `--aw-c-*` 注入用户设置。外观设置只改变量值，禁止改变组件结构 |
+| 强调色 | 阅读区的链接和行内代码分别用 `--aw-c-link`、`--aw-c-inline-code`，行内代码背景用 `--aw-c-inline-code-bg`。壳层主操作、焦点和选中态固定使用 `--color-accent*` |
+
+## 2. Token 速查
+
+| CSS 变量 | 值 | 用途 |
 |---|---|---|
-| `--color-win` | `#17171a` | 顶栏 Toolbar、窗口底色 |
-| `--color-sidebar` | `#1c1c1f` | 左侧 Sidebar（比窗口亮半档，模拟 vibrancy） |
-| `--color-canvas` | `#212125` | 中间主阅读区画布 |
-| `--color-raised` | `#26262b` | 卡片、抽屉面、弹窗、浮层 |
-| `--color-sunken` | `#131316` | 输入框、代码块、Diff 区域 |
-| `--color-hover` | `#ffffff0f` | 悬停底色（6% 白） |
-| `--color-active` | `#ffffff1a` | 选中底色（10% 白） |
-| `--color-line` | `#ffffff1f` | 面板与组件 1px 分隔线（相邻面板只允许一条线，禁止双描边） |
-| `--color-line-hi` | `#ffffff14` | 浮层/卡片顶部 1px 内高光（`inset 0 1px 0`） |
+| `--color-win` / `--color-sidebar` / `--color-canvas` | `#17171a` / `#1c1c1f` / `#212125` | 窗口与顶栏 / 侧栏 / 阅读画布 |
+| `--color-raised` / `--color-sunken` | `#26262b` / `#131316` | 卡片、浮层 / 输入框、代码块 |
+| `--color-hover` / `--color-active` | `#ffffff0f` / `#ffffff1a` | 悬停 / 选中 |
+| `--color-line` / `--color-line-hi` | `#ffffff1f` / `#ffffff14` | 1px 分隔 / 内高光 |
 | `--color-t1` / `--color-t2` / `--color-t3` | `#ececef` / `#a8a8b1` / `#73737d` | 主文字 / 次文字 / 弱提示与占位 |
-| `--color-accent` / `--color-accent-hi` / `--color-accent-soft` | `#0a84ff` / `#409cff` / `#0a84ff29` | 唯一强调色（仅用于主按钮、焦点环、选中态，屏幕占比 <5%） |
-| `--color-ok` / `--color-warn` / `--color-danger` / `--color-info` | `#30d158` / `#ffd60a` / `#ff453a` / `#64d2ff` | 状态色（仅做 6px 圆点或小字，禁止大面积色块平铺） |
+| `--color-accent` / `--color-accent-hi` / `--color-accent-soft` | `#0a84ff` / `#409cff` / `#0a84ff29` | 强调 / 高亮 / 浅底 |
+| `--color-ok` / `--color-ok-soft` | `#30d158` / `#30d1581f` | 成功实色 / 浅底 |
+| `--color-warn` / `--color-warn-soft` | `#ffd60a` / `#ffd60a1f` | 警告实色 / 浅底 |
+| `--color-danger` / `--color-danger-soft` | `#ff453a` / `#ff453a1f` | 危险实色 / 浅底 |
+| `--color-info` / `--color-info-soft` | `#64d2ff` / `#64d2ff1f` | 信息实色 / 浅底 |
+| `--font-sans` | `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif` | UI 字体 |
+| `--font-mono` | `"SF Mono", "JetBrains Mono", ui-monospace, Consolas, monospace` | 代码及等宽文本 |
+| `--radius-lg` / `--radius-md` / `--radius-sm` | `12px` / `8px` / `6px` | 弹窗与卡片 / 输入 / 按钮与微标 |
+| `--space-1` 至 `--space-8` | `4 / 8 / 12 / 16 / 20 / 24 / 32 / 48px` | 间距 |
+| `--size-dialog-sm` / `--size-dialog-md` / `--size-dialog-lg` | `400px` / `520px` / `720px` | 弹窗名义宽度，窄屏保留两侧各 16px |
+| `--width-reading` | `840px` | 阅读列最大宽度 |
+| `--shadow-pop` | `0 8px 24px rgb(0 0 0 / 35%)` | 浮层阴影 |
+| `--shadow-dialog` | `0 24px 64px rgb(0 0 0 / 50%)` | 弹窗阴影 |
 
-## 3. 排版阶梯（严格 5 档，禁止第 6 档）
-- **字体栈**：`--font-sans`（macOS SF Pro / Windows Segoe UI Variable / PingFang SC / Microsoft YaHei UI）；`--font-mono`（SF Mono / JetBrains Mono / Consolas）。
-- **数字**：所有计数、额度、时间、Diff 行数统一 `tabular-nums`。
-- **5 档字号**：
-  - `title-lg`：`15px / 20px / 600`（房间名、抽屉标题）
-  - `title-md`：`13px / 18px / 600`（分区标题、成员名、顶栏路径）
-  - `title-sm`：`11px / 14px / 600 / tracking-[0.04em]`（侧栏分组标题）
-  - `body`：`13px / 20px / 400`（一切正文、消息、表单、说明）
-  - `caption`：`11px / 16px / 400`（时间戳、meta、计数、次级提示）
+| Tailwind 类 / CSS 变量 | 字号 / 行高 / 字重 | 用途 |
+|---|---|---|
+| `text-title-lg` / `--text-title-lg` | `15px / 20px / 600` | 弹窗、抽屉和房间标题 |
+| `text-title-md` / `--text-title-md` | `13px / 18px / 600` | 分区标题 |
+| `text-title-sm` / `--text-title-sm` | `11px / 14px / 600`，字距 `.04em` | 紧凑分组标题 |
+| `text-body` / `--text-body` | `13px / 20px / 400` | 壳层正文与控件 |
+| `text-caption` / `--text-caption` | `11px / 16px / 400` | 时间与辅助说明 |
 
-## 4. 间距、圆角与控件契约
-- **间距**：4px 栅格（`4 / 8 / 12 / 16 / 20 / 24 / 32 / 48`）。
-- **圆角**：`lg=12px`（弹窗/大卡片）、`md=8px`（输入框/按钮组/面板）、`sm=6px`（按钮/列表项/徽标），遵循嵌套递减。
-- **控件高度**：严格收敛为 **3 档** —— `24px`（compact/sm）、`28px`（默认列表行/工具栏按钮）、`32px`（主按钮/标准表单输入）。
-- **图标**：`lucide-react`，默认 `15px`、`strokeWidth={1.5}`、颜色 `t2`。
-- **原语目录（`web/src/components/ui/`）**：
-  - 纯 Tailwind + cva：`button`（含 Radix `Slot`）、`input`、`textarea`、`badge`、`card`、`separator`、`segmented`、`skeleton`、`progress`、`empty-state`
-  - 原生 `<dialog>`：`dialog`（`showModal()` + `::backdrop`，用于建房、房间设置、工作台设置、删除确认）
-  - 非模态 `<aside>`：`drawer`（右侧成员/额度与改动详情，覆盖式不挤压主区）
-  - Radix（仅 3 个）：`tooltip`、`dropdown-menu`、`switch`
-- **空态规范（IBM Carbon 模式）**：禁止到处写单句「暂无数据」；统一走 `EmptyState` 的 4 变体：`no-rooms`（引导新建）、`no-room-selected`（引导选择）、`no-messages`（无消息或筛选无结果，给明确下一步）、`error`（就地重试按钮）。
+## 3. 原语选用决策
 
-## 5. 布局与 M3 挂载位约定
-- **1280×800**：双栏默认态（左栏 `240px`，主区内容列 `≥720px` 居中，顶栏 `44px`，右栏抽屉默认收起）。
-- **760×900**：零横向滚动；侧栏与右栏均覆盖抽屉（`≤320px`）；接力运行态在主区顶部有紧凑状态条展示正在工作的成员。
-- **M3 预留挂载位**：
-  1. `TodoBar`（输入框上方吸底，高 `≤48px`，空闲收起高度 0）：统一承接开工确认、3 轮刹车、待确认 Diff、以及 M3 的审核中/打回/自动合入可回退。
-  2. `Composer` 运行态 `data-mode="interject"`：预留 M3 实时插话视觉与按钮文案。
-  3. 房间设置抽屉「流程」分组：收纳「自动开干」「仅主控读」及 M3 预留项（「自动审核」「小改动自动合入」，当前 `disabled` + M3 启用说明）。
+原语位于 `web/src/components/ui/`。
+
+| 场景 | 选用 |
+|---|---|
+| 操作 | `Button` 的 `primary`、`secondary`（默认）、`ghost`、`danger`、`outline`。尺寸 `sm` 24px、`md` 28px（默认）、`lg` 32px、`icon` 28px 方形。图标按钮需提供可访问名称 |
+| 表单 | 单行用 `Input`，多行用 `Textarea`，二元开关用 `Switch`，少量平行选项用 `Segmented` |
+| 浮层操作与提示 | 操作菜单用 `DropdownMenu`，悬停和聚焦提示用 `Tooltip` |
+| 内容分组 | `Card` 承载一组相关内容，`Separator` 分隔相邻区域 |
+| 状态与加载 | `Badge` 支持 `neutral / ok / warn / danger / info`，确定进度用 `Progress`，占位载入用 `Skeleton` |
+| 空态 | `EmptyState` 用 `no-rooms` 引导新建、`no-room-selected` 引导选择、`no-messages` 提示开始对话、`error` 提示重试 |
+| 简短确认、删除或清除 | `Dialog size="sm"`，400px |
+| 单列常规表单或模型详情 | `Dialog size="md"`，520px，默认档 |
+| 多区域设置 | `Dialog size="lg"`，720px |
+| 新弹窗结构 | `DialogHeader` 放标题（`text-title-lg`），`DialogBody` 放正文或表单（`text-body`），`DialogFooter` 放操作。头尾各在正文侧用一条 `border-line`，内距用 `--space-*` |
+| 侧边详情与辅助操作 | `Drawer`，默认右侧，非模态覆盖 |
+| 缺少模式级原语 | 停下提报原语需求。禁止在业务文件手写同类模式 |
+
+## 4. 禁令与验收
+
+- 业务样式使用语义变量。全局基础样式放入 `@layer base`，避免覆盖 Tailwind 工具类。
+- `node tools/check-ui.mjs` 扫描 `web/src/components/**/*.tsx`（排除 `components/ui/`）、`web/src/App.tsx`、`web/src/theme/*.tsx`。阻断裸 HEX 色值、`text-[`、`w-[`、`rounded-[`、`bg-[#`、`shadow-[`、`border-[#`，以及原生 `button / input / select / textarea`。注释、URL 片段与文件上传输入按规则排除。
+- `tools/ui-baseline.json` 按文件和规则记录存量次数。新文件从零开始，任一计数超过该文件对应基线即失败。存量清除后同步下调基线。
+- 必须例外时，把带具体非空理由的 `// ui-allow: 理由` 放在违规同一行或紧邻上一行。门禁输出例外总数及各自文件、行号、理由。
+- 新增或修改 `components/ui/` 原语、修改 `tokens.css`，须单独立项拍板。
+- 开发态访问 `?gallery=1` 对照颜色、字号、控件及容器交互。执行 `node --test test/check-ui.test.mjs`、`npm --prefix web run build` 和 `node --test test/appearance.test.mjs` 复核。

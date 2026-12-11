@@ -26,7 +26,7 @@ export function NewWorkspaceDialog({ selection, picking, pickerError, repick, sa
     finally { setSaving(false) }
   }
 
-  return <Dialog label="新建工作区" onDismiss={() => { if (!pending) close() }}>
+  return <Dialog label="新建工作区" size="md" onDismiss={() => { if (!pending) close() }}>
     <form className="grid gap-3 p-4" onSubmit={submit}>
       <h2 className="wb-title-lg">新建工作区</h2>
       <div className="grid gap-1">

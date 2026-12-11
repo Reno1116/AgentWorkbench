@@ -1,0 +1,53 @@
+{
+  "web/src/components/Markdown.tsx": {
+    "raw-button": 1
+  },
+  "web/src/components/panels/AddChannelDialog.tsx": {
+    "raw-form-control": 4
+  },
+  "web/src/components/panels/DiffPanel.tsx": {
+    "raw-hex": 2,
+    "arbitrary-tw": 2
+  },
+  "web/src/components/panels/MembersPanel.tsx": {
+    "arbitrary-tw": 1
+  },
+  "web/src/components/panels/ModelField.tsx": {
+    "raw-form-control": 1
+  },
+  "web/src/components/panels/RoomFormDialog.tsx": {
+    "raw-form-control": 6
+  },
+  "web/src/components/panels/SettingsDialog.tsx": {
+    "raw-form-control": 1
+  },
+  "web/src/components/room/ApprovalCard.tsx": {
+    "raw-form-control": 2
+  },
+  "web/src/components/room/Composer.tsx": {
+    "raw-button": 3,
+    "raw-form-control": 1
+  },
+  "web/src/components/room/FileContextMenu.tsx": {
+    "raw-button": 1
+  },
+  "web/src/components/room/GalaxTray.tsx": {
+    "arbitrary-tw": 1,
+    "raw-form-control": 1
+  },
+  "web/src/components/room/MessageActions.tsx": {
+    "raw-button": 3
+  },
+  "web/src/components/room/MessageContextMenu.tsx": {
+    "raw-button": 4
+  },
+  "web/src/components/room/MessageRow.tsx": {
+    "raw-button": 2
+  },
+  "web/src/components/shell/Sidebar.tsx": {
+    "arbitrary-tw": 8
+  },
+  "web/src/theme/AppearanceSettingsCard.tsx": {
+    "raw-form-control": 2
+  }
+}

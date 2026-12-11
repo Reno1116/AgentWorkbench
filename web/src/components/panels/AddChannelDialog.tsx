@@ -51,7 +51,7 @@ export function AddChannelDialog({ members, templates, target, token, providers,
   const [formBusy, setFormBusy] = useState(false)
   const dismiss = () => { if (!detecting && !formBusy) close() }
 
-  return <Dialog label={title} onDismiss={dismiss} className="w-[568px]">
+  return <Dialog label={title} onDismiss={dismiss} size="md">
     <div className="grid gap-3 p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="wb-title-lg">{title}</h2>
