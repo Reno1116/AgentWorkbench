@@ -111,7 +111,7 @@ async function smoke() {
     assert.equal(missing.windows, undefined);
     assert.deepEqual(settings.defaultMemberIds, ['claude-gala', 'codex-me', 'claude-me', 'gemini']);
     assert.deepEqual(providers.glm, { id: 'glm', configured: false, baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-      model: '', models: [], modelsFetchedAt: null });
+      model: '', models: [], modelsFetchedAt: null, modelEfforts: {} });
     assert.equal(members.find(member => member.id === 'glm').status, 'missing');
     console.log('PASS bootstrap 200：返回 settings，额度文件缺失时订阅数据为空');
     console.log('PASS bootstrap 返回 GLM 公开状态，GLM 不在房间默认名单中');
