@@ -1,4 +1,5 @@
-import { Segmented } from '../ui/segmented'
+import { Check, ChevronDown, Shield, ShieldAlert } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Switch } from '../ui/switch'
 /* Mention menu interaction adapted from Antumi v0.23.0 ChatMentionMenu, Apache-2.0. */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
@@ -6,12 +7,17 @@ import { AccountBadge, Avatar, memberName, statusText } from '../Identity'
 import { Icon } from '../Icon'
 import { Button } from '../ui/button'
 import { formatCount } from '../../lib/format'
-import type { Member, Room } from '../../types'
+import type { ApprovalTier, Member, Room } from '../../types'
 
 export type Quote = { id: string; text: string }
 
 type Entry = { id: string; label: string; member?: Member; guest?: boolean }
 type PermissionPatch = Pick<Room, 'allowMemberWrite' | 'approvalTier' | 'discussion'>
+
+const APPROVAL_OPTIONS: { value: ApprovalTier; label: string; description: string; icon: typeof Shield }[] = [
+  { value: 'auto', label: '自动批准', description: '安全操作自动放行，高风险写入或命令弹窗确认。', icon: Shield },
+  { value: 'full', label: '完整权限', description: '自动批准所有工作区操作，仅保留硬安全红线。', icon: ShieldAlert },
+]
 
 export function Composer({ text, setText, members, allMembers, recipient, running, runningMembers, reply, clearReply, send, error, sending, blocked, focusSignal, room, onUpdatePermissions }: {
   text: string; setText: (text: string) => void; members: Member[]; allMembers: Member[]; recipient: string; running: boolean
@@ -21,9 +27,10 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   send: () => void; error: string; sending: boolean; blocked: boolean; focusSignal: number
 }) {
   const [pendingPermissions, setPendingPermissions] = useState<PermissionPatch>()
-  const allowMemberWrite = pendingPermissions?.allowMemberWrite ?? room.allowMemberWrite ?? false
   const approvalTier = pendingPermissions?.approvalTier ?? room.approvalTier ?? 'auto'
   const discussion = pendingPermissions?.discussion ?? room.discussion ?? false
+  const currentApproval = APPROVAL_OPTIONS.find(option => option.value === approvalTier) ?? APPROVAL_OPTIONS[0]
+  const ApprovalIcon = currentApproval.icon
   const permissionsDisabled = room.archived || blocked || Boolean(pendingPermissions)
   async function changePermissions(patch: PermissionPatch) {
     if (permissionsDisabled) return
@@ -186,14 +193,37 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
               互相讨论
               <span className={discussion ? 'text-t2' : 'invisible'}>{room.discussionMaxRounds ?? 3}轮</span>
             </label>
-            <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-t1">
-              <Switch checked={allowMemberWrite} disabled={permissionsDisabled} aria-label="允许改代码"
-                onCheckedChange={checked => void changePermissions({ allowMemberWrite: checked })} />
-              允许改代码
-            </label>
-            <Segmented label="审批模式" value={approvalTier} disabled={permissionsDisabled || !allowMemberWrite}
-              options={[{ value: 'auto', label: '自动批准' }, { value: 'full', label: '完整权限' }]}
-              onChange={tier => { if (tier !== approvalTier) void changePermissions({ approvalTier: tier }) }} />
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <button type="button" disabled={permissionsDisabled} aria-label={`审批权限，当前${currentApproval.label}`}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-sm px-2 wb-caption text-t1 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent-hi disabled:pointer-events-none disabled:opacity-50">
+                  <ApprovalIcon size={14} strokeWidth={1.6} className={approvalTier === 'full' ? 'text-warn' : 'text-t2'} />
+                  <span>{currentApproval.label}</span>
+                  <ChevronDown size={13} strokeWidth={1.6} className="text-t2" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-72 p-1.5">
+                <div className="px-2 py-1 wb-caption font-medium text-t2">审批权限</div>
+                {APPROVAL_OPTIONS.map(option => {
+                  const OptionIcon = option.icon
+                  const selected = option.value === approvalTier
+                  return <DropdownMenuItem key={option.value} role="menuitemradio" aria-checked={selected}
+                    className="items-start gap-2.5 rounded-sm px-2 py-2"
+                    onSelect={() => {
+                      if (option.value !== approvalTier || room.allowMemberWrite !== true) {
+                        void changePermissions({ allowMemberWrite: true, approvalTier: option.value })
+                      }
+                    }}>
+                    <OptionIcon size={16} strokeWidth={1.6} className={`mt-0.5 shrink-0 ${option.value === 'full' ? 'text-warn' : 'text-t2'}`} />
+                    <div className="min-w-0 flex-1">
+                      <div className="wb-body font-medium text-t1">{option.label}</div>
+                      <div className="wb-caption text-t2">{option.description}</div>
+                    </div>
+                    <Check size={15} strokeWidth={1.75} className={`mt-0.5 shrink-0 text-accent ${selected ? 'opacity-100' : 'opacity-0'}`} />
+                  </DropdownMenuItem>
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           <Button variant="primary" size="lg" className="send-button shrink-0" type="submit" disabled={sendLocked || !text.trim()}>
             {sending ? '发送中' : interjectHits.size ? '插话' : '发送'}<Icon name="send" size={15} />

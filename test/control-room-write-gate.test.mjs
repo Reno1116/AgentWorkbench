@@ -77,8 +77,9 @@ test('catalog, legacy defaults and full permission for multiple mentions', async
     assert.equal(member.degraded, null);
   }
   assert.equal(ctx.members.find(item => item.id === 'codex-gala').enabled, true);
-  assert.equal(ctx.room.allowMemberWrite, false);
+  assert.equal(ctx.room.allowMemberWrite, true);
   assert.equal(ctx.room.approvalTier, 'auto');
+  assert.equal((await ctx.patch({ allowMemberWrite: false })).status, 200);
   assert.equal((await ctx.post('/messages', { text: '@codex-me', mode: 'write' })).status, 202);
   assert.equal((await ctx.terminal('codex-me')).data.status, 'idle');
   assert.equal((await ctx.patch({ allowMemberWrite: 'true' })).status, 400);
@@ -473,7 +474,7 @@ test('full approves regular actions and requires an explicit one-time R6 acknowl
     });
     results = [normal.decision, blocked.rule, acknowledged.decision];
     yield { type: 'message', text: 'Fixture' };
-  });
+  }, { roomOptions: { allowMemberWrite: false } });
   assert.equal((await ctx.patch({ allowMemberWrite: true, approvalTier: 'full' })).status, 200);
   assert.equal((await ctx.post('/messages', { text: '@codex-me' })).status, 202);
   const { data: { approval } } = await ctx.approval('pending');
@@ -674,7 +675,7 @@ test('ACP uppercase inputs and Windows slash paths are normalized before approva
       toolName: 'Write', rawInput: { FilePath: '/' + join(req.project, 'note.txt').replaceAll('\\', '/'), Content: 'updated' },
     } });
     yield { type: 'message', text: 'Fixture' };
-  });
+  }, { roomOptions: { allowMemberWrite: false } });
   await ctx.patch({ allowMemberWrite: true });
   await ctx.post('/messages', { text: '@codex-me' });
   const { data: { approval } } = await ctx.approval('pending');
@@ -695,7 +696,7 @@ test('read-only discussion allows native read and search aliases', async t => {
     }
     decisions.push(['search', (await req.onPermissionRequest({ toolCall: { kind: 'search', rawInput: {}, locations: [{ path: 'note.txt' }] } })).decision]);
     yield { type: 'message', text: 'Fixture' };
-  });
+  }, { roomOptions: { allowMemberWrite: false } });
   assert.equal((await ctx.post('/messages', { text: '@claude-gala' })).status, 202);
   assert.equal((await ctx.terminal('claude-gala')).data.status, 'idle');
   assert.equal(decisions.length, 13);
@@ -719,7 +720,7 @@ test('read-only room allows exploration and non-writing sandbox bypass, and audi
     results.repeat = await ask(exploration);
     results.bypass = await ask({ kind: 'execute', rawInput: { CommandLine: 'dir', BypassSandbox: true } });
     yield { type: 'message', text: 'Fixture' };
-  });
+  }, { roomOptions: { allowMemberWrite: false } });
   assert.equal((await ctx.post('/messages', { text: '@codex-me' })).status, 202);
   assert.equal((await ctx.terminal('codex-me')).data.status, 'idle');
   assert.equal(results.read.decision, 'allow');
