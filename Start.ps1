@@ -52,7 +52,30 @@ if (-not $running) { throw ('未能启动协作对话，请查看 ' + (Join-Path
 [IO.File]::WriteAllText($pidFile, [string]$process.Id)
 if (-not $NoOpen) {
     $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
-    if (Test-Path -LiteralPath $edge) { Start-Process -FilePath $edge -ArgumentList ('--app=' + $url) -WindowStyle Normal }
+    if (Test-Path -LiteralPath $edge) {
+        $edgeArgs = $null
+        try {
+            $edgeUserData = Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data'
+            if (Test-Path -LiteralPath $edgeUserData) {
+                $appDirs = Get-ChildItem -Path $edgeUserData -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+                    $profileDir = $_.Name
+                    $webAppsDir = Join-Path $_.FullName 'Web Applications'
+                    if (Test-Path -LiteralPath $webAppsDir) {
+                        Get-ChildItem -Path $webAppsDir -Directory -Filter '_crx_*' -ErrorAction SilentlyContinue | Where-Object {
+                            Test-Path -Path (Join-Path $_.FullName '*AgentWorkbench*.ico')
+                        } | ForEach-Object {
+                            [PSCustomObject]@{ Profile = $profileDir; AppId = $_.Name.Substring(5) }
+                        }
+                    }
+                } | Select-Object -First 1
+                if ($appDirs) {
+                    $edgeArgs = @("--profile-directory=$($appDirs.Profile)", "--app-id=$($appDirs.AppId)")
+                }
+            }
+        } catch {}
+        if ($edgeArgs) { Start-Process -FilePath $edge -ArgumentList $edgeArgs -WindowStyle Normal }
+        else { Start-Process -FilePath $edge -ArgumentList ('--app=' + $url) -WindowStyle Normal }
+    }
     else { Start-Process $url }
 }
 Write-Output $url

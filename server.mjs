@@ -64,7 +64,7 @@ export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(
       if(req.headers.origin && !allowed.map(h=>'http://'+h).includes(req.headers.origin)) return json(403,{error:'拒绝跨站访问'});
       if(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])) return json(403,{error:'拒绝跨站访问'});
       const oldWorkbench = requestPath === '/workbench' || requestPath.startsWith('/workbench/');
-      const isIcon = requestPath === '/favicon.ico' || requestPath === '/icon-192.png' || requestPath === '/icon-512.png';
+      const isIcon = requestPath === '/favicon.ico' || requestPath === '/icon-192.png' || requestPath === '/icon-512.png' || requestPath === '/manifest.json';
       if (oldWorkbench) {
         if (!['GET', 'HEAD'].includes(req.method)) {
           res.setHeader('Allow', 'GET, HEAD');
