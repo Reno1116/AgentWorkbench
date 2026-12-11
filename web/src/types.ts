@@ -116,26 +116,46 @@ export type ProviderInfo = {
 export type ProviderPatch = Partial<Pick<ProviderInfo, 'baseUrl' | 'model'>> & { apiKey?: string; clearKey?: boolean }
 
 export type GalaxOptions = {
-  modality: 'image' | 'video'; mode: 'draft' | 'upgrade'; model?: string
+  modality: 'image' | 'video' | 'audio' | 'model_3d' | 'assets'; mode: 'draft' | 'upgrade'; model?: string
+  intent?: 'generate' | 'multiview-generate' | 'multiview-edit' | 'layer-decompose' | 'enhance' | 'operation' | 'upload' | 'download'
+  audioMode?: 'text_to_audio' | 'reference_to_audio' | 'audio_separation' | 'video_dubbing'
+  exportFormat?: 'glb' | 'fbx' | 'obj'
+  operation?: 'retopo' | 'convert' | 'rig'
+  assetId?: string
   draftJobId?: string; resolution?: '1080p' | '4K'
 }
 export type MessageAttachment = { id: string; filename: string; mime: string; bytes: number; url: string }
 export type GalaxSendOptions = { mentions?: string[]; galax?: GalaxOptions; attachments?: string[] }
 export type GalaxUpgrade = (result: GalaxResult, resolution: NonNullable<GalaxOptions['resolution']>) => Promise<void>
+type GalaxField = {
+  key: string
+  visibleWhen?: Record<string, string | string[]>
+} & (
+  | { key: 'attachments'; kind: string | string[]; min: number; max: number; roles?: string[] }
+  | { type: 'text' | 'select'; options?: readonly string[]; required?: boolean; requiredWhen?: Record<string, string>; requiredWithout?: 'attachments' }
+)
 export type GalaxCapabilities = {
   ok: boolean; artCliVersion: string | null; cachedAt: string; degraded: boolean
   tabs: {
-    key: 'image' | 'video' | 'audio' | 'model_3d' | 'assets'; label: string; enabled: boolean; defaultModel: string | null
+    key: GalaxOptions['modality']; label: string; enabled: boolean; defaultModel: string | null
     models: { key: string; displayName: string; provider: string; operations: string[]; modes: { key: string; displayName: string }[] }[]
-    intents: GalaxOptions['mode'][]
+    intents: NonNullable<GalaxOptions['intent']>[]
+    fieldsByIntent: Partial<Record<NonNullable<GalaxOptions['intent']>, GalaxField[]>>
+    defaultsByMode?: Partial<Record<NonNullable<GalaxOptions['audioMode']>, { targetLanguage: string }>>
   }[]
+}
+
+export type GalaxArtifact = {
+  filename: string; mime: string; bytes: number; url: string
+  kind?: 'image' | 'video' | 'audio' | 'model3d' | 'zip'
 }
 
 export type GalaxResult = {
   jobId: string; startedAt: string; durationMs: number; model: string
   modelKey?: string | null
   modality?: GalaxOptions['modality']; mode?: GalaxOptions['mode']; isDraft?: boolean; canUpgrade?: boolean; remoteJobId?: string | null
-  artifacts: { filename: string; mime: string; bytes: number; url: string }[]
+  remoteAssetId?: string
+  artifacts: GalaxArtifact[]
 }
 
 export type GalaxQuota =

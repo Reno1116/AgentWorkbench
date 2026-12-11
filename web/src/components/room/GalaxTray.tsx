@@ -6,17 +6,24 @@ import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Input } from '../ui/input'
 import { Segmented } from '../ui/segmented'
+import { Separator } from '../ui/separator'
 import { Switch } from '../ui/switch'
 
 type Tray = Pick<GalaxOptions, 'modality' | 'mode'> & { enabled: boolean; model: string | null }
 const storageKey = 'galax.tray.v1'
 const defaults: Tray = { enabled: false, modality: 'image', model: null, mode: 'draft' }
-const tabs = [['image', '图片'], ['video', '视频'], ['audio', '音频'], ['model_3d', '3D'], ['assets', '素材']] as const
+export const galaxTabs = [
+  { value: 'image', label: '图片', short: '图' },
+  { value: 'video', label: '视频', short: '视' },
+  { value: 'audio', label: '音频', short: '音' },
+  { value: 'model_3d', label: '3D', short: '3D' },
+  { value: 'assets', label: '素材', short: '素材' },
+] as const
 
 function restore(): Tray {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-    if (typeof value?.enabled === 'boolean' && ['image', 'video'].includes(value.modality)
+    if (typeof value?.enabled === 'boolean' && galaxTabs.some(tab => tab.value === value.modality)
       && ['draft', 'upgrade'].includes(value.mode)
       && (value.model === null || (typeof value.model === 'string' && /^[a-z0-9._-]{1,64}$/i.test(value.model)))) {
       const { enabled, modality, model, mode } = value
@@ -52,9 +59,13 @@ export function useGalaxTray() {
   return [value, setValue, capabilities, failed] as const
 }
 
-export function GalaxTray({ value, onChange, capabilities, failed }: {
+export function GalaxTray({ value, onChange, capabilities, failed, onOpenStudio }: {
   value: Tray; onChange: (value: Tray) => void; capabilities?: GalaxCapabilities; failed: boolean
+  onOpenStudio: () => void
 }) {
+  const [open, setOpen] = useState(false)
+  const openingStudio = useRef(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [search, setSearch] = useState('')
   const modeSwitch = useRef<HTMLButtonElement>(null)
@@ -72,15 +83,23 @@ export function GalaxTray({ value, onChange, capabilities, failed }: {
     moreModels.current?.focus()
   }
 
-  return <DropdownMenu modal={false}>
+  const hasMode = value.modality === 'image' || value.modality === 'video'
+  return <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
     <DropdownMenuTrigger asChild>
-      <Button size="sm" className="h-7 gap-1.5 rounded-full pl-1 pr-2.5">
+      <Button ref={trigger} size="sm" className="h-7 gap-1.5 rounded-full pl-1 pr-2.5">
         <Avatar id="galax" small />
         <span aria-label={value.enabled ? '已开启' : '已关闭'} className={`size-1.5 shrink-0 rounded-full ${value.enabled ? 'bg-accent-hi' : 'bg-t2'}`} />
-        Galax · {value.modality === 'video' ? '视' : '图'}·{value.mode === 'draft' ? '抽卡' : '升级'}
+        Galax · {galaxTabs.find(tab => tab.value === value.modality)?.short}{hasMode && (value.mode === 'draft' ? '·抽卡' : '·升级')}
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" side="top" aria-label="Galax 生成设置" className="w-80 p-3"
+      onCloseAutoFocus={event => {
+        if (!openingStudio.current) return
+        event.preventDefault()
+        openingStudio.current = false
+        trigger.current?.focus()
+        onOpenStudio()
+      }}
       onFocus={event => { if (event.target === event.currentTarget) modeSwitch.current?.focus() }}>
       {/* The settings controls use native Tab navigation inside the menu. */}
       <div className="space-y-3" onKeyDown={event => { if (event.key === 'Tab') event.stopPropagation() }}>
@@ -89,19 +108,16 @@ export function GalaxTray({ value, onChange, capabilities, failed }: {
           <Switch ref={modeSwitch} checked={value.enabled} onCheckedChange={enabled => onChange({ ...value, enabled })} />
         </label>
         <div role="group" aria-label="生成类型" className="flex flex-wrap gap-1">
-          {tabs.map(([key, label]) => {
-            const enabled = key === 'image' || key === 'video'
-            return <Button key={key} size="sm" disabled={!enabled}
+          {galaxTabs.map(({ value: key, label }) =>
+            <Button key={key} size="sm"
               variant={value.modality === key ? 'secondary' : 'ghost'} aria-pressed={value.modality === key}
-              title={enabled ? undefined : '即将上线（P3）'}
               onClick={() => {
-                if (enabled && key !== value.modality) {
+                if (key !== value.modality) {
                   setSearch('')
                   setExpanded(false)
                   onChange({ ...value, modality: key, model: null })
                 }
-              }}>{label}{!enabled && <span className="text-caption">即将上线</span>}</Button>
-          })}
+              }}>{label}</Button>)}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-1 text-body">
           <span>{selected?.displayName ?? value.model ?? ('默认模型' + (defaultModel ? ' · ' + defaultModel.displayName : ''))}</span>
@@ -125,10 +141,18 @@ export function GalaxTray({ value, onChange, capabilities, failed }: {
         {capabilities?.degraded ? <p className="text-caption text-t2">未检测到 art-cli</p>
           : failed ? <p className="text-caption text-t2">暂时无法加载模型目录</p>
             : !capabilities && <p className="text-caption text-t2">正在加载模型目录…</p>}
-        <Segmented label="生成模式" value={value.mode} options={[{ value: 'draft', label: '抽卡' }, { value: 'upgrade', label: '升级' }]}
+        {hasMode ? <Segmented label="生成模式" value={value.mode} options={[{ value: 'draft', label: '抽卡' }, { value: 'upgrade', label: '升级' }]}
           onChange={mode => onChange({ ...value, mode })} />
+          : <p className="text-caption text-t2">{value.modality === 'assets'
+            ? '在对话框附上 1 张已上传图片即可发给 Galax，下载素材请打开工作台。'
+            : '可在对话框发给 Galax，也可打开工作台配置专项参数。'}</p>}
         {value.modality === 'video' && value.mode === 'upgrade' &&
           <p className="text-caption text-t2">视频升级请直接点草稿卡片的「升 1080p/4K」</p>}
+        <Separator />
+        <Button variant="secondary" size="sm" className="w-full" onClick={() => {
+          openingStudio.current = true
+          setOpen(false)
+        }}>打开多模态工作台</Button>
       </div>
     </DropdownMenuContent>
   </DropdownMenu>

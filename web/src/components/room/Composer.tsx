@@ -1,6 +1,7 @@
 import { Check, ChevronDown, ImagePlus, LoaderCircle, Shield, ShieldAlert } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { GalaxTray, useGalaxTray } from './GalaxTray'
+import { GalaxStudioDrawer } from '../panels/GalaxStudioDrawer'
 import { Switch } from '../ui/switch'
 /* Mention menu interaction adapted from Antumi v0.23.0 ChatMentionMenu, Apache-2.0. */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
@@ -8,7 +9,7 @@ import { AccountBadge, Avatar, memberName, statusText } from '../Identity'
 import { Icon } from '../Icon'
 import { Button } from '../ui/button'
 import { formatCount } from '../../lib/format'
-import { uploadRoomImage } from '../../api'
+import { sendRoomMessage, uploadRoomImage } from '../../api'
 import type { ApprovalTier, GalaxSendOptions, Member, Room } from '../../types'
 
 export type Quote = { id: string; text: string }
@@ -91,31 +92,47 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   const menu = useRef<HTMLUListElement>(null)
   const listId = useId()
   const recipientId = useId()
-  const sendLocked = blocked || sending || Boolean(pendingPermissions) || images.some(image => image.status !== 'ready')
+  const [studioOpen, setStudioOpen] = useState(false)
+  const [studioSending, setStudioSending] = useState(false)
+  const sendLocked = blocked || sending || studioSending || Boolean(pendingPermissions) || images.some(image => image.status !== 'ready')
+  const attachments = images.flatMap(image => image.id ? [image.id] : [])
   const mentions = new Set(Array.from(text.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match =>
     match[1] === 'codex' && !allMembers.some(member => member.id === 'codex') ? 'codex-me' : match[1]))
   const [tray, setTray, capabilities, catalogFailed] = useGalaxTray()
   const otherMentions = [...mentions].filter(id => id !== 'galax' && (id === 'all' ||
     members.some(member => member.id === id) || allMembers.some(member => member.id === id)))
   const defaultGalax = tray.enabled && !otherMentions.length
-  async function sendCurrent() {
-    if (submitting.current || drafts.current.some(image => !image.id)) return
+  async function sendCurrent(studio?: { text: string; options: GalaxSendOptions }) {
+    if (sendLocked || submitting.current || drafts.current.some(image => !image.id)) return false
     const submitted = drafts.current
     const options: GalaxSendOptions = submitted.length ? { attachments: submitted.map(image => image.id!) } : {}
-    if (otherMentions.length && mentions.has('galax')) options.mentions = otherMentions
+    if (studio) Object.assign(options, studio.options)
+    else if (otherMentions.length && mentions.has('galax')) options.mentions = otherMentions
     else if (defaultGalax || (!otherMentions.length && mentions.has('galax'))) {
       const model = tray.model ?? capabilities?.tabs.find(tab => tab.key === tray.modality)?.defaultModel ?? undefined
       options.mentions = ['galax']
-      options.galax = { modality: tray.modality, mode: tray.mode, model }
+      const { modality, mode } = tray
+      options.galax = { modality, mode: modality === 'image' || modality === 'video' ? mode : 'draft', model,
+        ...(modality === 'assets' && { intent: 'upload' }) }
     }
     submitting.current = true
+    if (studio) setStudioSending(true)
     try {
-      if (await send(options) && submitted.length && drafts.current === submitted) {
+      const sent = studio ? await sendStudioMessage(studio.text, options) : await send(options)
+      if (sent && options.attachments?.length && drafts.current === submitted) {
         for (const image of submitted) URL.revokeObjectURL(image.preview)
         updateImages([])
         setImageError('')
       }
-    } finally { submitting.current = false }
+      return sent
+    } finally { submitting.current = false; if (studio) setStudioSending(false) }
+  }
+  async function sendStudioMessage(text: string, options: GalaxSendOptions) {
+    const receipt = await sendRoomMessage(room.id, token, { ...options, text })
+    if (receipt.route === 'interject') {
+      if (receipt.outcome === 'rejected' || receipt.outcome === 'uncertain') throw new Error(receipt.message)
+    } else if (!receipt.routed.includes('galax')) throw new Error('Galax 暂未接单')
+    return true
   }
   const interjectHits = new Set(runningMembers.filter(member => mentions.has(member.id)).map(member => member.id))
   const runningLabel = runningMembers.map(member => `@${member.id}`).join('、')
@@ -265,7 +282,7 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
       }} onSelect={event => setCursor(event.currentTarget.selectionStart)} onKeyDown={handleKey} aria-label="消息"
         aria-autocomplete="list" aria-controls={open ? listId : undefined}
         aria-activedescendant={open && options.length ? `${listId}-${active}` : undefined}
-        aria-describedby={recipientId} placeholder={defaultGalax ? `描述画面，直接发给 galax（${tray.mode === 'draft' ? '抽卡' : '升级'}）` : running ? '写消息；默认发给总控，@ 成员点名或纠偏' : '写消息，或用 @ 点名'} rows={1} />
+        aria-describedby={recipientId} placeholder={defaultGalax ? '写消息，直接发给 Galax' : running ? '写消息；默认发给总控，@ 成员点名或纠偏' : '写消息，或用 @ 点名'} rows={1} />
       {!!images.length && <div className="flex flex-wrap gap-2 px-2 py-1" aria-label="图片附件">
         {images.map(image => <div key={image.preview} className="relative h-16 w-16" title={image.file.name}>
           <img src={image.preview} alt={image.file.name} className="h-full w-full rounded object-cover" />
@@ -289,8 +306,8 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
         <Button type="button" variant="ghost" size="sm" className="mention-trigger" disabled={sending || blocked} onClick={() => fileInput.current?.click()}>
           <ImagePlus size={15} aria-hidden="true" />图片
         </Button>
-        <GalaxTray value={tray} onChange={setTray} capabilities={capabilities} failed={catalogFailed} />
-        <button type="button" className="quiet-button mention-trigger" onMouseDown={event => event.preventDefault()} onClick={insertMention} aria-expanded={open} aria-controls={open ? listId : undefined}><span aria-hidden="true">@</span>点名</button>
+        <GalaxTray value={tray} onChange={setTray} capabilities={capabilities} failed={catalogFailed} onOpenStudio={() => setStudioOpen(true)} />
+        <Button variant="ghost" size="sm" className="quiet-button mention-trigger" onMouseDown={event => event.preventDefault()} onClick={insertMention} aria-expanded={open} aria-controls={open ? listId : undefined}><span aria-hidden="true">@</span>点名</Button>
         <span className="composer-keys"><kbd>Enter</kbd> 发送 <kbd>Shift + Enter</kbd> 换行</span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <div className="flex flex-wrap items-center justify-end gap-2 wb-caption text-t2">
@@ -302,12 +319,12 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
             </label>
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <button type="button" disabled={permissionsDisabled} aria-label={`审批权限，当前${currentApproval.label}`}
+                <Button variant="ghost" size="sm" disabled={permissionsDisabled} aria-label={`审批权限，当前${currentApproval.label}`}
                   className="inline-flex h-7 items-center gap-1.5 rounded-sm px-2 wb-caption text-t1 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent-hi disabled:pointer-events-none disabled:opacity-50">
                   <ApprovalIcon size={14} strokeWidth={1.6} className={approvalTier === 'full' ? 'text-warn' : 'text-t2'} />
                   <span>{currentApproval.label}</span>
                   <ChevronDown size={13} strokeWidth={1.6} className="text-t2" />
-                </button>
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-72 p-1.5">
                 <div className="px-2 py-1 wb-caption font-medium text-t2">审批权限</div>
@@ -357,5 +374,7 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
         <div className="chat-mention-keys"><kbd>↑ ↓</kbd> 选择 <kbd>Enter / Tab</kbd> 确定 <kbd>Esc</kbd> 关闭</div>
       </div>}
     </form>
+    {studioOpen && <GalaxStudioDrawer open={studioOpen} onOpenChange={setStudioOpen} initial={tray} capabilities={capabilities}
+      room={room} attachments={attachments} blocked={sendLocked} send={(text, options) => sendCurrent({ text, options })} />}
   </div></div>
 }

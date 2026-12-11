@@ -151,7 +151,7 @@ export function MessageRow({ message, quoted, roster, directory, tombstones, his
         {message.role === 'user' && !history ? <div className="plain-message markdown"><FileText text={message.text} /></div>
           : <div id={replyId} className={collapsed ? 'message-preview' : undefined} inert={collapsed}>
             <Markdown text={message.text} />
-            {message.galax && message.galax.artifacts.length > 0 && <GalaxArtifactCard result={message.galax} onUpgrade={onUpgrade} />}
+            {message.galax && (message.galax.artifacts.length > 0 || Boolean(message.galax.remoteAssetId)) && <GalaxArtifactCard result={message.galax} onUpgrade={onUpgrade} />}
           </div>}
         {!!message.attachments?.length && <div className="mt-2 grid w-fit grid-cols-2 gap-2">
           {message.attachments.map(image => <a key={image.id} href={image.url} target="_blank" rel="noopener" title={image.filename}>
