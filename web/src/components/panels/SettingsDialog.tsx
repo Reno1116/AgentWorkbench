@@ -11,6 +11,7 @@ import { Card } from '../ui/card'
 import { Dialog } from '../ui/dialog'
 import { Input } from '../ui/input'
 import { ModelField } from './ModelField'
+import { AppearanceSettingsCard } from '../../theme/AppearanceSettingsCard'
 
 const defaultOverride = { model: '', effort: '' }
 type Feedback = { success: boolean; text: string }
@@ -421,6 +422,7 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
               </label></div>
           </Card>
         </form>
+        <AppearanceSettingsCard />
         <Card className="grid gap-3" aria-labelledby="adapter-settings-heading">
           <div className="flex items-center justify-between gap-2">
             <h3 className="wb-title-md" id="adapter-settings-heading">模型与推理强度</h3>

@@ -84,7 +84,7 @@ export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(
         res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' });
         return res.end();
       }
-      if (requestPath === '/' || requestPath === '/index.html' || requestPath.startsWith('/assets/') || isIcon) {
+      if (requestPath === '/' || requestPath === '/index.html' || requestPath === '/appearance-boot.js' || requestPath.startsWith('/assets/') || isIcon) {
         return await serveWorkbench(req, res, json, publicRoot, requestPath === '/index.html' ? '/' : requestPath);
       }
       if (req.method !== 'GET') {
