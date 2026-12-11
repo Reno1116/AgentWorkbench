@@ -4,9 +4,9 @@
 
 ## 已完成与目标
 
-- Windows 应用：`D:\UGit\AgentDialogue`，本机窗口 `http://127.0.0.1:4520`
-- 窗口已经读取 `D:\UGit\AgentDialogue\data\personal-quota.json`，每分钟更新。不存在时显示「待接入」，10 分钟未更新显示「已过期」，超过重置时间不猜测已恢复比例
-- 导出脚本：`D:\UGit\AgentDialogue\integrations\Export-PersonalQuota.py`，请复制到 Linux 用户工具目录
+- Windows 应用：`<AgentWorkbench 仓库根目录>`，本机窗口 `http://127.0.0.1:4520`
+- 窗口已经读取 `<AgentWorkbench 仓库根目录>\data\personal-quota.json`，每分钟更新。不存在时显示「待接入」，10 分钟未更新显示「已过期」，超过重置时间不猜测已恢复比例
+- 导出脚本：`integrations/Export-PersonalQuota.py`，请复制到 Linux 用户工具目录
 - 当前 `id_ed25519_claude_me` SSH key 受 `claude-gate` 限制，只接受模型任务 JSON。Windows 已实测普通 shell 命令被 gate 拒绝。不要放开这个 key 的命令权限或改变现有任务调用协议
 
 ## 优先实现：官方 statusLine 导出

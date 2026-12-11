@@ -11,7 +11,7 @@
 
 ## 数据源一：broco
 
-只读打开 C:/Users/WIN10/.broco/registry-v2.sqlite，projects 表字段 id,name,repoPath；各项目数据库在 ~/.broco/projects/{id}/tickets.sqlite。用 node:sqlite DatabaseSync({readOnly:true})，只 SELECT/query_only；确保断开时关闭，不更改 journal/checkpoint/schema。可用 BROCO_HOME 配置路径。
+只读打开 `~/.broco/registry-v2.sqlite`，projects 表字段 id,name,repoPath；各项目数据库在 `~/.broco/projects/{id}/tickets.sqlite`。用 node:sqlite DatabaseSync({readOnly:true})，只 SELECT/query_only；确保断开时关闭，不更改 journal/checkpoint/schema。可用 BROCO_HOME 配置路径。
 
 实际表结构：
 - conversations(id,name,cwd,model,status,activity,turn,worker_pid,provider,native_id,transport)

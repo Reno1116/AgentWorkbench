@@ -14,16 +14,16 @@
 ## 1. 交接必填 5 项
 
 1. **代码 commit 哈希**
-   - 仓库：`d:\UGit\AgentDialogue`（分支 `main`）：
+   - 仓库：`AgentWorkbench`（分支 `main`）：
      - M3：`73790fc`（S0）→ `b55f6e3`（S1）→ `e419d9e`（S2）→ `387133d`（S3）→ `cf6e10a`（M3 交接）
      - M4：见本次 M4 提交（`feat(workbench): M4 switch root entry to / and retire legacy lunar rover UI`）
    - **重要工作区提醒**：
      - 同仓仍保留并行会话的未提交改动：① `pipeline/film_v3/` 与 `deliverables/avatars/`；② 另一会话的内置头像包改动（`web/src/assets/avatars/`、`web/src/lib/avatars.ts`、`Identity.tsx`、`MembersPanel.tsx`、`SettingsDialog.tsx`、`Composer.tsx` 第 172 行、`MessageRow.tsx`、`app.css` 及 `public/workbench/`）。M3/M4 所有提交均精确隔离，未混入上述并行改动。
 2. **产物版本与路径**
    - 主入口地址：`http://127.0.0.1:4520/`（旧地址 `/workbench/` 自动 308 重定向至 `/`）
-   - 后端控制面：`d:\UGit\AgentDialogue\lib\control\` + `d:\UGit\AgentDialogue\server.mjs`
-   - 前端源码：`d:\UGit\AgentDialogue\web\src\`（遵循唯一规范 [design/DESIGN-WORKBENCH.md](DESIGN-WORKBENCH.md)）
-   - 前端构建产物：`d:\UGit\AgentDialogue\public\workbench\`（已用 `base: '/'` 重建）
+   - 后端控制面：`lib/control/` + `server.mjs`
+   - 前端源码：`web/src/`（遵循唯一规范 [design/DESIGN-WORKBENCH.md](DESIGN-WORKBENCH.md)）
+   - 前端构建产物：`public/workbench/`（已用 `base: '/'` 重建）
 3. **已验项**
    - `node --test test/*.test.mjs` → **212/212 PASS**（`control-profiles` 偶发 Windows `ECONNRESET` 复跑 4/4 PASS）；
    - `node tools/control-smoke.mjs` → **9/9 PASS**；

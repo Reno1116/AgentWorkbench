@@ -29,10 +29,10 @@ Linux 端可以优先复用 Safe Code 的现有查询脚本或净化快照，转
 
 ## 源码证据
 
-- 已安装页面：D:\Safe Code\Web\web\gateway.js（refresh_subscription 与首次查询）、gateway-status.js（100 − used）
+- 已安装页面：`<safe-code-install>\Web\web\gateway.js`（refresh_subscription 与首次查询）、`gateway-status.js`（100 − used）
 - 安装版提取脚本：evidence/safe-code-usage/claude_usage.installed.py，关键函数 read_subscription、query_usage、usage_windows
 - 安装版远端调度：evidence/safe-code-usage/agent.installed.py，refresh_subscription 分支
 - 安装版网关缓存：evidence/safe-code-usage/server.installed.py，subscription_path、subscription_snapshot、remember_subscription
 - 用量脚本与已有源码副本完全相同，SHA256：04620C017D7411EA68E0D5388D5A2B1E540DB51AA1B5139539178BA9885601BB
-- 对应源码副本：C:\Users\WIN10\Desktop\Claude-VPS工具包\safe-code-review\tools\desktop-api\claude_usage.py（git 5e97d51）；安装版其他文件与该旧源码不全相同，因此本次以安装版内置脚本为准
+- 对应源码副本：`<local-safe-code-repo>\safe-code-review\tools\desktop-api\claude_usage.py`（git 5e97d51）；安装版其他文件与该旧源码不全相同，因此本次以安装版内置脚本为准
 - Claude 官方命令说明：https://code.claude.com/docs/en/commands （/usage 显示会话费用、套餐用量限制及活动统计）

@@ -1,6 +1,14 @@
-# AgentDialogue Workbench（协作工作台）
+# AgentWorkbench（多模型协作工作台）
 
 本地多模型协作工作台，服务默认监听 `http://127.0.0.1:4520`（双击 **打开协作对话.cmd** 或执行 `node server.mjs` 启动，仅允许本机回环地址访问，不支持直接暴露给局域网多人共用）。
+
+## 团队协作与 PR 规范
+
+- **`main` 分支受保护，禁止直接 push**：所有功能、修复和文档改动请从 `main` 拉取新分支（如 `feat/<模块>`、`fix/<问题>`），完成后提交 Pull Request 等待审核合入。
+- **提交前必须自检**：
+  1. 后端/控制面改动：执行 `npm test`，确保全量测试通过。
+  2. 前端 `web/` 改动：执行 `npm run build:web` 重新生成 `public/workbench/` 产物后再提交。
+  3. **严禁提交本地数据与密钥**：`data/`、`node_modules/`、`web/node_modules/` 已在 `.gitignore` 中忽略，请勿强制 `git add -f`。
 
 ## 新同事上手指南
 
