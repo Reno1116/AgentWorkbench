@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,10 +15,10 @@ const readTool = { toolName: 'Read', input: { file_path: 'note.txt' } };
 const exec = promisify(execFile);
 const git = async (cwd, ...args) => (await exec('git', args, { cwd, windowsHide: true, timeout: 10_000 })).stdout.trim();
 
-async function setup(t, respond, { timeout, now, roomOptions, nestedDataRoot = false, gitRepo = false } = {}) {
+async function setup(t, respond, { timeout, now, roomOptions, nestedDataRoot = false, dataAtProjectRoot = false, gitRepo = false } = {}) {
   const tmp = await temporaryData();
   const project = join(tmp.directory, 'project');
-  const dataRoot = nestedDataRoot ? join(project, 'data') : tmp.directory;
+  const dataRoot = dataAtProjectRoot ? project : nestedDataRoot ? join(project, 'data') : tmp.directory;
   const control = join(dataRoot, 'control');
   await mkdir(control, { recursive: true });
   await mkdir(project, { recursive: true });
@@ -96,6 +96,53 @@ test('catalog, legacy defaults and full permission for multiple mentions', async
     assert.equal(write.decision, index === 0 ? 'deny' : 'allow');
   }
   assert.deepEqual(await (await ctx.get('/approvals')).json(), { approvals: [] });
+});
+
+for (const tier of ['auto', 'full']) {
+  test(`${tier} room derives the path policy from room state and protects runtime data`, async t => {
+    const replies = [];
+    const ctx = await setup(t, async function* (req) {
+      const data = ctx.control;
+      const target = join(data, 'projects.json').replaceAll('\\', '/');
+      const spoofedTier = tier === 'auto' ? 'full' : 'auto';
+      for (const request of [
+        { ...readTool, cwd: data },
+        { ...readTool, input: { file_path: target } },
+        { ...writeTool, input: { ...writeTool.input, file_path: target } },
+        { toolName: 'Bash', input: { command: `cat "${target}"` } },
+        { ...readTool, cwd: req.project },
+        { ...readTool, cwd: parse(req.project).root, input: { file_path: join(req.project, 'note.txt') } },
+        ...(tier === 'full' ? [writeTool] : []),
+      ]) {
+        const result = await req.onPermissionRequest({ ...request, tier: spoofedTier, approvalTier: spoofedTier });
+        replies.push(result.rule ?? result.decision);
+      }
+      yield { type: 'message', text: 'Fixture' };
+    }, { nestedDataRoot: true, roomOptions: { allowMemberWrite: true, approvalTier: tier, autoReview: false } });
+    assert.equal((await ctx.post('/messages', { text: '@codex-me' })).status, 202);
+    assert.equal((await ctx.terminal('codex-me')).data.status, 'idle');
+    assert.deepEqual(replies, tier === 'full'
+      ? ['R1', 'R1', 'R1', 'R1', 'allow', 'allow', 'allow']
+      : ['R1', 'R1', 'R1', 'R1', 'allow', 'R1']);
+  });
+}
+
+test('full read-only dispatch can read project files when runtime data is rooted in the project', async t => {
+  const replies = [];
+  const ctx = await setup(t, async function* (req) {
+    assert.equal(req.project, ctx.project);
+    for (const request of [
+      readTool,
+      { ...readTool, input: { file_path: join(ctx.control, 'projects.json') } },
+    ]) {
+      const result = await req.onPermissionRequest(request);
+      replies.push(result.rule ?? result.decision);
+    }
+    yield { type: 'message', text: 'Fixture' };
+  }, { dataAtProjectRoot: true, roomOptions: { allowMemberWrite: false, approvalTier: 'full' } });
+  assert.equal((await ctx.post('/messages', { text: '@codex-me' })).status, 202);
+  assert.equal((await ctx.terminal('codex-me')).data.status, 'idle');
+  assert.deepEqual(replies, ['allow', 'R1']);
 });
 
 test('full explicit writes use separate worktrees and keep cross-room R7 isolation', { timeout: 10_000 }, async t => {

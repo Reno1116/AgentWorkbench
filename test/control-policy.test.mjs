@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import test from 'node:test';
-import { checkHardBlock, isMutatingTool } from '../lib/control/policy/hardblock.mjs';
+import { checkHardBlock, isMutatingTool, resolveOutsideCwd } from '../lib/control/policy/hardblock.mjs';
 import { formatRedlinesPrompt } from '../lib/control/policy/redlines.mjs';
 import { commandKey, createSessionAllowance, effectiveMode, evaluatePermission, isReadOnlyTool } from '../lib/control/policy/gate.mjs';
 
@@ -374,7 +374,7 @@ test('read-only rooms allow non-writing commands and deny writes before session 
   assert.equal(evaluatePermission({ ...options, tool: { ...shell('git push'), BypassSandbox: true } }).rule, 'R3');
 });
 
-test('full tier permits outside read-only inspection while keeping writes and sensitive paths blocked', t => {
+test('full tier permits outside reads and writes while blocking sensitive paths', t => {
   const ctx = workspace(t);
   const outsideFile = join(ctx.root, 'WORKFLOW.md');
   writeFileSync(outsideFile, '# workflow\n');
@@ -383,16 +383,85 @@ test('full tier permits outside read-only inspection while keeping writes and se
   assert.equal(evaluatePermission({ room: { allowMemberWrite: true }, mentions: ['gemini'], tier: 'full', tool: readOutside, ctx }).decision, 'allow');
   assert.equal(evaluatePermission({ room: { allowMemberWrite: true }, mentions: ['gemini'], tier: 'full', tool: cmdOutside, ctx }).decision, 'allow');
   assert.equal(evaluatePermission({ room: { allowMemberWrite: true }, mentions: ['gemini'], tier: 'auto', tool: readOutside, ctx }).rule, 'R1');
-  assert.equal(evaluatePermission({ room: { allowMemberWrite: true }, mentions: ['gemini'], tier: 'full', tool: write(outsideFile, 'edit'), ctx }).rule, 'R1');
+  assert.equal(evaluatePermission({ room: { allowMemberWrite: true }, mentions: ['gemini'], tier: 'full', tool: write(outsideFile, 'edit'), ctx }).decision, 'allow');
   assert.equal(evaluatePermission({ room: { allowMemberWrite: true }, mentions: ['gemini'], tier: 'full', tool: { name: 'read_file', target: join(ctx.root, '.env') }, ctx }).rule, 'R2');
   assert.equal(evaluatePermission({ room: { allowMemberWrite: true }, mentions: ['gemini'], tier: 'full', tool: { name: 'read_file', target: 'C:/Windows/win.ini' }, ctx }).rule, 'R1');
+});
+
+test('outside path matrix checks both tiers at cwd, file and command entry points', t => {
+  const ctx = workspace(t);
+  const outside = join(ctx.root, 'outside');
+  const data = join(outside, 'runtime');
+  const other = join(outside, 'rooms', 'room-b');
+  const ssh = join(outside, '.ssh');
+  const alias = join(outside, 'alias');
+  const ordinary = join(outside, 'ordinary');
+  const projectDotDirectories = ['.claude', '.agents', '.codex', '.aws', '.gnupg', '.config'].map(part => join(ordinary, part));
+  for (const directory of [...projectDotDirectories, data, other, ssh, join(outside, 'node_modules'), join(ctx.workspaceRoot, 'hold')]) {
+    mkdirSync(directory, { recursive: true });
+  }
+  symlinkSync(ssh, alias, 'junction');
+  const root = parse(outside).root;
+  const entries = [
+    [ordinary, [undefined, undefined, undefined, undefined], ['R1', 'R1', 'R1', 'R1']],
+    [data, ['R1', 'R1', 'R1', 'R1'], ['R1', 'R1', 'R1', 'R1']],
+    [other, ['R7', 'R7', 'R7', 'R7'], ['R1', 'R7', 'R7', 'R7']],
+    [alias, ['R1', 'R1', 'R1', 'R1'], ['R1', 'R1', 'R1', 'R1']],
+    [join(outside, '.env'), ['R2', 'R2', 'R2', 'R2'], ['R1', 'R2', 'R2', 'R2']],
+    [join(outside, 'id_rsa'), ['R2', 'R2', 'R2', 'R2'], ['R1', 'R2', 'R2', 'R2']],
+    [join(outside, 'CLAUDE.md'), ['R1', undefined, 'R6', 'R6'], ['R1', 'R1', 'R1', 'R1']],
+    [join(outside, 'AGENTS.md'), ['R1', undefined, 'R6', 'R6'], ['R1', 'R1', 'R1', 'R1']],
+    [join(outside, 'node_modules'), [undefined, undefined, 'R1', 'R1'], ['R1', 'R1', 'R1', 'R1']],
+    [join(ctx.workspaceRoot, 'hold'), ['R1', 'R1', 'R1', 'R1'], ['R1', 'R1', 'R1', 'R1']],
+    [root, [undefined, undefined, 'R1', 'R1'], ['R1', 'R1', 'R1', 'R1']],
+    [join(root, 'plain.txt'), ['R1', undefined, 'R1', 'R1'], ['R1', 'R1', 'R1', 'R1']],
+    ...projectDotDirectories.map(target => [target, [undefined, undefined, undefined, undefined], ['R1', 'R1', 'R1', 'R1']]),
+    ...['.git', '.agentdialogue',
+      'FILE~2.TXT', 'file.txt::$DATA'].map(part => [join(outside, part), ['R1', 'R1', 'R1', 'R1'], ['R1', 'R1', 'R1', 'R1']]),
+    ...['//server/share', '//?/C:/plain/file', '//./C:/plain/file', 'C:relative', outside + '/sub/../file']
+      .map(target => [target, ['R1', 'R1', 'R1', 'R1'], ['R1', 'R1', 'R1', 'R1']]),
+  ];
+  for (const [target, full, auto] of entries) {
+    for (const [tier, expected] of [['full', full], ['auto', auto]]) {
+      const scope = { ...ctx, tier, foreignRoots: [data, other], protectedPaths: ['hold'] };
+      let cwdRule;
+      try { resolveOutsideCwd(target, scope); } catch (error) { cwdRule = error.rule ?? 'R1'; }
+      const command = shell(`Set-Content "${target.replaceAll('\\', '/')}" fixture`);
+      const actual = [cwdRule, ...[read(target), write(target), command].map(tool => checkHardBlock(tool, scope).rule)];
+      assert.deepEqual(actual, expected, `${tier} ${target}`);
+    }
+  }
+  assert.equal(checkHardBlock(write(join(alias, 'missing', 'file.txt')), ctx).rule, 'R1');
+});
+
+test('full protects home configuration directories and their junction aliases', t => {
+  const ctx = workspace(t);
+  const home = join(ctx.root, 'profile');
+  const previous = process.env.USERPROFILE;
+  process.env.USERPROFILE = home;
+  t.after(() => {
+    if (previous === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = previous;
+  });
+  for (const directory of ['.claude', '.agents', '.codex', '.aws', '.gnupg', '.config']) {
+    mkdirSync(join(home, directory), { recursive: true });
+    for (const target of [join(home, directory, 'file'), '~/' + directory + '/file']) {
+      assert.equal(checkHardBlock(read(target), ctx).rule, 'R1', target);
+      assert.equal(checkHardBlock(write(target), ctx).rule, 'R1', target);
+      assert.equal(checkHardBlock(shell(`Get-Content "${target.replaceAll('\\', '/')}"`), ctx).rule, 'R1', target);
+    }
+  }
+  const alias = join(ctx.root, 'home-config-alias');
+  symlinkSync(join(home, '.config'), alias, 'junction');
+  assert.throws(() => resolveOutsideCwd(alias, ctx), { rule: 'R1' });
+  assert.equal(checkHardBlock(write(join(alias, 'new', 'file')), ctx).rule, 'R1');
 });
 
 test('only literal discard redirects and supported descriptor copies preserve read-only access', t => {
   const ctx = workspace(t);
   for (const command of [
     'ls 2>/dev/null', 'cat a >/dev/null', 'rg x 2>NUL', 'dir 2>nul',
-    'ls x 2>&1 >/dev/null', 'dir 1>&2 1>>nul',
+    'ls x 2>&1 >/dev/null', 'dir 1>&2 1>>nul', 'ls > nul', 'git status 2> nul',
   ]) {
     const tool = shell(command);
     assert.equal(isMutatingTool(tool), false, command);
