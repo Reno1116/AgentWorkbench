@@ -1,7 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
 import { X, Trash2 } from 'lucide-react'
-import type { Member, Project, Room, RoomFormFields, RoomRoster, RoomSwitches, RoomTemplate, RosterSeat, Settings } from '../../types'
+import type { Member, MemberTombstone, Project, Room, RoomFormFields, RoomRoster, RoomSwitches, RoomTemplate, RosterSeat, Settings } from '../../types'
+import { filterEligible, isMemberEligible, memberBadgeState, reasonLabels, resolveChair } from '../../lib/memberEligibility'
 import { AccountBadge, Avatar, memberName, statusText } from '../Identity'
+import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Card } from '../ui/card'
 import { Dialog } from '../ui/dialog'
@@ -14,34 +16,44 @@ const templateDescriptions: Record<string, string> = {
   'review-room': '方案或改动评审',
 }
 
-export function RosterFields({ members, roster, change, disabled, label = '选择成员', chairLabel = '总控', minMembers = 2, seats, onSeatChange }: {
+export function RosterFields({ members, roster, change, disabled, label = '选择成员', chairLabel = '总控', minMembers = 2, seats, onSeatChange, existingMemberIds, tombstones }: {
   members: Member[]; roster: RoomRoster; change: (value: RoomRoster) => void; disabled: boolean; label?: string; chairLabel?: string; minMembers?: number
   seats?: Record<string, RosterSeat>; onSeatChange?: (id: string, tier: 1 | 2) => void
+  existingMemberIds?: string[]; tombstones?: Record<string, MemberTombstone>
 }) {
   const { memberIds, chair } = roster
   const memberLimit = 8
+  const directory = new Map(members.map(member => [member.id, member]))
+  const visibleIds = new Set(members.map(member => member.id))
+  for (const id of existingMemberIds ?? []) {
+    if (memberIds.includes(id)) visibleIds.add(id)
+  }
+  const labelFor = (id: string) => memberName(directory.get(id), tombstones?.[id]?.label ?? id)
   function toggle(id: string) {
     const next = memberIds.includes(id) ? memberIds.filter(item => item !== id) : [...memberIds, id]
-    const nextChair = next.includes(chair) ? chair : next.includes('claude-gala') ? 'claude-gala' : next[0] ?? ''
-    change({ memberIds: next, chair: nextChair })
+    change({ memberIds: next, chair: resolveChair(next, chair) })
   }
   return <>
     <fieldset className="min-w-0" disabled={disabled}><legend className="mb-1 wb-caption text-t2">{label}（{memberIds.length} / {memberLimit}，至少 {minMembers} 名）</legend>
-      <div className="divide-y divide-line">{members.map(member => {
-        const selected = memberIds.includes(member.id)
-        const isChair = selected && member.id === chair
-        const tier = seats?.[member.id]?.tier === 2 ? 2 : 1
-        return <div className="flex min-h-7 items-center gap-2 py-1" key={member.id}>
+      <div className="divide-y divide-line">{[...visibleIds].map(id => {
+        const member = directory.get(id)
+        const selected = memberIds.includes(id)
+        const isChair = selected && id === chair
+        const tier = seats?.[id]?.tier === 2 ? 2 : 1
+        const badge = memberBadgeState(member)
+        const name = labelFor(id)
+        return <div className={`flex min-h-7 items-center gap-2 py-1${member ? '' : ' text-t2'}`} key={id}>
           <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-            <input type="checkbox" className="shrink-0 accent-accent" checked={selected} disabled={memberIds.length >= memberLimit && !selected} onChange={() => toggle(member.id)} />
-            <Avatar id={member.id} accountKind={member.accountKind} vendor={member.vendor} src={member.avatar} small />
-            <span className="min-w-0 truncate" title={memberName(member)}>{memberName(member)}</span><AccountBadge kind={member.accountKind} />
-            <small className="ml-auto shrink-0 wb-caption text-t2" title={member.detail}>{statusText[member.status]}</small>
+            <input type="checkbox" className="shrink-0 accent-accent" checked={selected} disabled={memberIds.length >= memberLimit && !selected} onChange={() => toggle(id)} />
+            <Avatar id={member?.id} accountKind={member?.accountKind} vendor={member?.vendor} src={member?.avatar} small />
+            <span className="min-w-0 truncate" title={name}>{name}</span><AccountBadge kind={member?.accountKind} />
+            {badge ? <Badge className="ml-auto shrink-0" variant={badge.reason === 'unconfigured' ? 'warn' : 'neutral'}>{badge.label}</Badge>
+              : member && <small className="ml-auto shrink-0 wb-caption text-t2" title={member.detail}>{statusText[member.status]}</small>}
           </label>
           {selected && onSeatChange && (isChair
             ? <span className="shrink-0 wb-caption text-t2">总控</span>
-            : <select className="wb-select h-6 w-auto shrink-0 wb-caption" aria-label={`${memberName(member)} 角色`} value={tier} disabled={disabled}
-                onChange={event => onSeatChange(member.id, event.target.value === '2' ? 2 : 1)}>
+            : <select className="wb-select h-6 w-auto shrink-0 wb-caption" aria-label={`${name} 角色`} value={tier} disabled={disabled}
+                onChange={event => onSeatChange(id, event.target.value === '2' ? 2 : 1)}>
                 <option value="1">策划</option>
                 <option value="2">开发</option>
               </select>)}
@@ -50,7 +62,7 @@ export function RosterFields({ members, roster, change, disabled, label = '选�
     </fieldset>
     <label className="grid gap-1 wb-caption text-t2">{chairLabel}<select className="wb-select" value={chair} onChange={event => change({ memberIds, chair: event.target.value })} required disabled={disabled}>
       {!memberIds.length && <option value="">请先选择成员</option>}
-      {memberIds.map(id => <option value={id} key={id}>{memberName(members.find(member => member.id === id), id)}</option>)}
+      {memberIds.map(id => <option value={id} key={id}>{labelFor(id)}</option>)}
     </select></label>
   </>
 }
@@ -76,15 +88,24 @@ function FlowSwitch({ label, checked = false, disabled, change }: {
   </div>
 }
 
-export function RoomFormDialog({ projects, project, members, room, defaults, templates = [], submit, archive, deleteRoom, close, flowLocked, flowError, onFlowChange }: {
+export function RoomFormDialog({ projects, project, members, room, defaults, templates = [], tombstones, submit, archive, deleteRoom, close, flowLocked, flowError, onFlowChange }: {
   projects: Project[]; project?: Project; members: Member[]; room?: Room; defaults: Settings; templates?: RoomTemplate[]
+  tombstones?: Record<string, MemberTombstone>
   submit: (body: RoomFormFields) => Promise<void>
   flowLocked: boolean; flowError: string; onFlowChange: (patch: RoomSwitches) => void
   archive: (value: boolean) => Promise<void>; deleteRoom: (room: Room) => void; close: () => void
 }) {
   const [title, setTitle] = useState(room?.title ?? '')
   const [selectedProject, setProject] = useState(project?.id ?? projects[0]?.id ?? '')
-  const [roster, setRoster] = useState<RoomRoster>({ memberIds: room?.memberIds ?? defaults.defaultMemberIds, chair: room?.chair ?? defaults.defaultChair })
+  function preparePreset(next?: RoomTemplate) {
+    const { kept, skipped } = filterEligible(next?.memberIds ?? defaults.defaultMemberIds, members, tombstones)
+    return { roster: { memberIds: kept, chair: resolveChair(kept, next?.chair ?? defaults.defaultChair) }, skipped }
+  }
+  const [preset, setPreset] = useState(() => room
+    ? { roster: { memberIds: room.memberIds, chair: room.chair }, skipped: [] }
+    : preparePreset())
+  const [showSkipped, setShowSkipped] = useState(true)
+  const [roster, setRoster] = useState<RoomRoster>(preset.roster)
   const [seats, setSeats] = useState<Record<string, RosterSeat>>(() => room?.roster ? { ...room.roster } : {})
   const [template, setTemplate] = useState<RoomTemplate>()
   const [switches, setSwitches] = useState<RoomSwitches>({
@@ -99,7 +120,10 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
     const next = templates.find(item => item.id === id)
     setTemplate(next)
     if (!title.trim() || title === template?.label) setTitle(next?.label ?? '')
-    setRoster({ memberIds: next?.memberIds ?? defaults.defaultMemberIds, chair: next?.chair ?? defaults.defaultChair })
+    const prepared = preparePreset(next)
+    setPreset(prepared)
+    setShowSkipped(true)
+    setRoster(prepared.roster)
     setSeats(next?.roster ? { ...next.roster } : {})
     setSwitches({
       autoStart: next?.autoStart ?? defaults.autoStart ?? false, onlyChairReads: next?.onlyChairReads ?? defaults.onlyChairReads ?? false,
@@ -161,8 +185,9 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
   const changeFlow = room ? onFlowChange : (patch: RoomSwitches) =>
     setSwitches(current => ({ ...current, ...patch }))
   const heading = room ? '房间设置' : '新建房间'
-  const previewIds = template?.memberIds ?? defaults.defaultMemberIds
-  const previewChair = template?.chair ?? defaults.defaultChair
+  const { memberIds: previewIds, chair: previewChair } = preset.roster
+  const candidates = members.filter(member => isMemberEligible(member)
+    || (room?.memberIds.includes(member.id) && roster.memberIds.includes(member.id)))
 
   return <Dialog label={heading} onDismiss={() => { if (!pending) close() }} className="w-[520px]">
     <form className="grid gap-4 p-4" onSubmit={handleSubmit}>
@@ -170,6 +195,12 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
         <h2 className="wb-title-lg">{heading}</h2>
         <Button variant="ghost" size="icon" aria-label="关闭" onClick={close} disabled={pending}><X size={15} strokeWidth={1.5} /></Button>
       </header>
+      {showSkipped && !!preset.skipped.length && <div className="flex items-center gap-2 rounded-sm border border-line px-2 py-1 text-warn">
+        <p role="status" className="min-w-0 flex-1 wb-caption wrap-anywhere">
+          已跳过：{preset.skipped.map(({ label, reason }) => `${label}（${reasonLabels[reason]}）`).join('、')}
+        </p>
+        <Button variant="ghost" size="icon" aria-label="关闭跳过提示" onClick={() => setShowSkipped(false)}><X size={15} strokeWidth={1.5} /></Button>
+      </div>}
       {!room && <>
         <fieldset disabled={pending} className="min-w-0">
           <legend className="mb-2 wb-title-md">房间模板</legend>
@@ -211,7 +242,8 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
           </label>
         </div>
       </>}
-      <RosterFields members={members} roster={roster} change={handleRosterChange} disabled={pending} minMembers={minMembers} seats={seats} onSeatChange={updateSeat} />
+      <RosterFields members={candidates} roster={roster} change={handleRosterChange} disabled={pending} minMembers={minMembers} seats={seats}
+        onSeatChange={updateSeat} existingMemberIds={room?.memberIds} tombstones={tombstones} />
       <fieldset className="min-w-0 border-t border-line pt-1">
         <legend className="pr-2 wb-title-md">流程</legend>
         <div className="divide-y divide-line">

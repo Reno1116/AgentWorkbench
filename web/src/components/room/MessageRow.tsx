@@ -1,15 +1,17 @@
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import type { ChatMessage, Member, MessageRead } from '../../types'
+import type { ChatMessage, Member, MemberTombstone, MessageRead } from '../../types'
 import { formatCount, formatTime } from '../../lib/format'
 import { AccountBadge, Avatar, DegradedBadge, memberName } from '../Identity'
 import { FileText, Markdown } from '../Markdown'
 import { Icon } from '../Icon'
+import { Badge } from '../ui/badge'
 import { MessageActions } from './MessageActions'
 import type { MessageMenuRequest } from './MessageContextMenu'
 
 export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId'> & {
   at: string | null; kind?: string; from?: string; to?: string; member?: Member
   round?: number; timeLabel?: string; vendor?: string; roomRole?: string
+  authorLabel?: string; memberRemoved?: boolean
 }
 
 export type MessageHandlers = {
@@ -17,7 +19,9 @@ export type MessageHandlers = {
   onForward?: (memberId: string, message: DisplayMessage) => void
 }
 
-function Receipts({ reads, directory }: { reads: MessageRead[]; directory: Map<string, Member> }) {
+function Receipts({ reads, directory, tombstones }: {
+  reads: MessageRead[]; directory: Map<string, Member>; tombstones?: Record<string, MemberTombstone>
+}) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const details = useRef<HTMLUListElement>(null)
@@ -72,15 +76,16 @@ function Receipts({ reads, directory }: { reads: MessageRead[]; directory: Map<s
     <ul ref={details} id={id} hidden={!open} tabIndex={expanded ? 0 : undefined} className="read-details" aria-label="已阅明细">
       {reads.map(({ memberId, state }) => <li key={memberId}>
         <Avatar id={memberId} accountKind={directory.get(memberId)?.accountKind} vendor={directory.get(memberId)?.vendor} src={directory.get(memberId)?.avatar} small />
-        <span>{memberName(directory.get(memberId), memberId)} <AccountBadge kind={directory.get(memberId)?.accountKind} /> · {state === 'silent' ? '已阅未回复' : '已阅'}</span>
+        <span>{memberName(directory.get(memberId), tombstones?.[memberId]?.label ?? memberId)} <AccountBadge kind={directory.get(memberId)?.accountKind} /> · {state === 'silent' ? '已阅未回复' : '已阅'}</span>
       </li>)}
     </ul>
   </div>
 }
 
-export function MessageRow({ message, quoted, roster, directory, history, onForward, onQuote, onOpenMenu }: MessageHandlers & {
+export function MessageRow({ message, quoted, roster, directory, tombstones, history, onForward, onQuote, onOpenMenu }: MessageHandlers & {
   message: DisplayMessage; quoted?: DisplayMessage; roster: Member[]; directory: Map<string, Member>; history: boolean
   onOpenMenu?: (request: MessageMenuRequest) => void
+  tombstones?: Record<string, MemberTombstone>
 }) {
   const stamp = formatTime(message.at)
   const timestamp = stamp ? <time dateTime={message.at ?? undefined}>{stamp}</time>
@@ -120,7 +125,7 @@ export function MessageRow({ message, quoted, roster, directory, history, onForw
     ? new Set(Array.from(message.text.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([a-z0-9-]+)/gi), match => match[1])) : new Set<string>()
   const suggestions = roster.filter(member => member.available && member.id !== message.member?.id && suggestionIds.has(member.id))
   const actions = { message, suggestions, onQuote, onForward }
-  const destination = message.routed?.map(id => memberName(directory.get(id), id)).join('、')
+  const destination = message.routed?.map(id => memberName(directory.get(id), tombstones?.[id]?.label ?? id)).join('、')
   const foldable = history && message.role === 'member' &&
     (message.text.length > 4000 || message.text.split(/\r\n?|\n/, 41).length > 40)
   const collapsed = foldable && !expanded
@@ -129,7 +134,8 @@ export function MessageRow({ message, quoted, roster, directory, history, onForw
     {message.role === 'member' && <Avatar id={message.member?.id ?? message.memberId} accountKind={message.member?.accountKind} vendor={message.member?.vendor} src={message.member?.avatar} />}
     <div className="message-content">
       <div className="message-byline">
-        <strong>{message.member?.displayName || message.from || memberName(message.member) || (history && message.role === 'member' ? '回复' : '你')}</strong>
+        <strong>{message.authorLabel || message.member?.displayName || message.from || memberName(message.member) || (history && message.role === 'member' ? '回复' : '你')}</strong>
+        {message.role === 'member' && message.memberRemoved && <Badge className="shrink-0">已移除</Badge>}
         {message.role === 'member' && <AccountBadge kind={message.member?.accountKind} />}
         {message.role === 'member' && <DegradedBadge degraded={message.member?.degraded} />}
         {message.roomRole && <span className="message-role">{message.roomRole}</span>}
@@ -148,7 +154,7 @@ export function MessageRow({ message, quoted, roster, directory, history, onForw
           aria-controls={replyId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? '收起' : '展开全文'}
         </button>}
-        {!!message.reads?.length && <Receipts reads={message.reads} directory={directory} />}
+        {!!message.reads?.length && <Receipts reads={message.reads} directory={directory} tombstones={tombstones} />}
       </div>
       {destination && <div className="message-destination">派给 {destination}</div>}
       {message.partial && <div className="message-destination">部分回复</div>}

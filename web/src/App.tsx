@@ -189,6 +189,17 @@ export default function App() {
     const roster = roomMembers?.map(member => bootMembers ? apply(member) : member)
     return [roster ?? catalog ?? [], catalog ?? roster ?? []]
   }, [bootMembers, roomMembers, profiles])
+  const roomDisplayMembers = useMemo(() => {
+    const catalog = new Map(allMembers.map(member => [member.id, member]))
+    const roster = new Map(members.map(member => [member.id, member]))
+    // Room detail includes placeholders for members no longer in the catalog.
+    return (room?.memberIds ?? []).flatMap(id => {
+      const member = catalog.get(id)
+      return member ? [{
+        ...member, ...roster.get(id), enabled: member.enabled, configState: member.configState,
+      }] : []
+    })
+  }, [allMembers, members, room?.memberIds])
   const chair = members.find(member => member.id === room?.chair)
   const memberLabel = (id: string) => memberName(members.find(member => member.id === id) ?? allMembers.find(member => member.id === id), id)
   const plannerRecipients = room?.memberIds.filter(id => room.roster?.[id]?.tier === 1
@@ -513,7 +524,7 @@ export default function App() {
         </Drawer>}
         <DrawerHost panel={inspectorPanel} pushed={wideInspector} onPanelChange={setDrawer} close={fileDrawer ? backFromFile : closeDrawer}
           file={fileDrawer && boot ? <FilePanel key={JSON.stringify(fileDrawer)} target={fileDrawer} token={boot.token} back={backFromFile} /> : undefined}
-          members={<MembersPanel members={members} room={room} accounts={accounts} stop={id => void stop(id)} refresh={() => void refresh()} />}
+          members={<MembersPanel members={room ? roomDisplayMembers : allMembers} room={room} tombstones={boot?.tombstones} accounts={accounts} stop={id => void stop(id)} refresh={() => void refresh()} />}
           changes={todo && boot ? <DiffPanel key={todo.room.id} {...todo} token={boot.token} recentChanges={recentChanges} error={feedback} />
             : <EmptyState variant="no-room-selected" />} />
       </>}>
@@ -544,7 +555,7 @@ export default function App() {
                 const { room: next } = await updateRoom(room.id, boot.token, { memberModels: { [id]: value } })
                 current.updateRoom(next)
               }} />
-            <RoomMessages key={room.id} messages={current.data.messages} members={members} allMembers={allMembers} chair={room.chair} seats={room.roster}
+            <RoomMessages key={room.id} messages={current.data.messages} members={roomDisplayMembers} allMembers={allMembers} chair={room.chair} seats={room.roster} tombstones={boot.tombstones}
               onQuote={room.archived ? undefined : (message, snippet) => quote(message, undefined, snippet)}
               onForward={room.archived ? undefined : (id, message) => quote(message, id)}>
               <div className="system-line room-date"><span>{formatDate(room.createdAt)} · 房间已创建</span></div>
@@ -591,7 +602,7 @@ export default function App() {
 
     {setup && boot && (setup === 'create' || room) && <RoomFormDialog key={setup === 'edit' ? room?.id : 'new'}
       projects={projects} project={(setup === 'edit' ? roomProject : selectedProject ?? roomProject) ?? projects[0]} members={allMembers} room={setup === 'edit' ? room : undefined}
-      defaults={boot.settings} templates={boot.templates} submit={createOrUpdate} archive={archive} deleteRoom={requestDelete} close={() => setSetup(null)}
+      defaults={boot.settings} templates={boot.templates} tombstones={boot.tombstones} submit={createOrUpdate} archive={archive} deleteRoom={requestDelete} close={() => setSetup(null)}
       flowLocked={Boolean(room?.archived || roomPending || running)} flowError={setup === 'edit' ? feedback : ''}
       onFlowChange={patch => void runRoomControl((target, token) => patchRoomSwitches(target, token, patch))} />}
     {folder && <NewWorkspaceDialog key={folder.token} selection={folder} picking={picking} pickerError={pickerError}

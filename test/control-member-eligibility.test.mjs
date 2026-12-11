@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+import test, { after } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createElement } from '../web/node_modules/react/index.js'
+import { renderToStaticMarkup } from '../web/node_modules/react-dom/server.node.js'
+import { createServer } from '../web/node_modules/vite/dist/node/index.js'
+
+const web = fileURLToPath(new URL('../web/', import.meta.url))
+const vite = await createServer({
+  configFile: false,
+  root: web,
+  optimizeDeps: { noDiscovery: true },
+  resolve: { alias: { '@': fileURLToPath(new URL('../web/src', import.meta.url)) } },
+  server: { middlewareMode: true, hmr: false, watch: null, ws: false },
+})
+after(() => vite.close())
+const { filterEligible, isMemberEligible, memberBadgeState, resolveChair, resolveMessageAuthor } =
+  await vite.ssrLoadModule('/src/lib/memberEligibility.ts')
+
+const members = [
+  { id: 'legacy', label: '旧渠道' },
+  { id: 'claude-gala', label: 'Claude', enabled: true, configState: 'configured', status: 'offline' },
+  { id: 'disabled', label: '停用渠道', enabled: false, configState: 'unconfigured' },
+  { id: 'unconfigured', label: '待配置渠道', displayName: '自定义名称', configState: 'unconfigured' },
+]
+const tombstones = { removed: { label: '已删除渠道' } }
+
+test('filterEligible preserves order and includes legacy and configured offline members', () => {
+  const result = filterEligible(['removed', 'legacy', 'disabled', 'claude-gala', 'unconfigured', 'unknown'], members, tombstones)
+  assert.deepEqual(result, {
+    kept: ['legacy', 'claude-gala'],
+    skipped: [
+      { id: 'removed', label: '已删除渠道', reason: 'removed' },
+      { id: 'disabled', label: '停用渠道', reason: 'disabled' },
+      { id: 'unconfigured', label: '自定义名称', reason: 'unconfigured' },
+      { id: 'unknown', label: 'unknown', reason: 'removed' },
+    ],
+  })
+  assert.deepEqual(members.map(isMemberEligible), [true, true, false, false])
+  assert.equal(isMemberEligible(undefined), false)
+  assert.deepEqual([...members, undefined].map(member => memberBadgeState(member)?.label),
+    [undefined, undefined, '已停用', '需配置', '已移除'])
+})
+
+test('chair is kept or falls back to Claude, first eligible member, or empty', () => {
+  const { kept } = filterEligible(['legacy', 'removed', 'claude-gala'], members, tombstones)
+  assert.equal(resolveChair(kept, 'legacy'), 'legacy')
+  assert.equal(resolveChair(kept, 'removed'), 'claude-gala')
+  assert.equal(resolveChair(filterEligible(['legacy', 'disabled'], members).kept, 'disabled'), 'legacy')
+  assert.equal(resolveChair(filterEligible(['removed'], members).kept, 'removed'), '')
+})
+
+test('message author uses stored label, current name, tombstone, sender, then ID', () => {
+  const message = { role: 'member', memberId: 'removed', from: '旧发送者' }
+  const member = { ...members[3], id: 'removed' }
+  assert.deepEqual(resolveMessageAuthor({ ...message, memberLabel: '发送时名称' }, member, tombstones),
+    { label: '发送时名称', removed: false })
+  assert.deepEqual(resolveMessageAuthor(message, member, tombstones), { label: '自定义名称', removed: false })
+  assert.deepEqual(resolveMessageAuthor({ ...message, memberLabel: '发送时名称' }, undefined, tombstones),
+    { label: '发送时名称', removed: true })
+  assert.deepEqual(resolveMessageAuthor(message, undefined, tombstones), { label: '已删除渠道', removed: true })
+  assert.deepEqual(resolveMessageAuthor(message), { label: '旧发送者', removed: true })
+  assert.deepEqual(resolveMessageAuthor({ ...message, from: '' }), { label: 'removed', removed: true })
+  assert.deepEqual(resolveMessageAuthor({ role: 'user', memberId: 'removed' }), { label: 'removed', removed: false })
+  assert.deepEqual(resolveMessageAuthor({ role: 'member' }), { label: '', removed: false })
+})
+
+test('room forms, sidebar and settings show the roster appropriate to each view', async () => {
+  const { RoomFormDialog, RosterFields } = await vite.ssrLoadModule('/src/components/panels/RoomFormDialog.tsx')
+  const { MembersPanel } = await vite.ssrLoadModule('/src/components/panels/MembersPanel.tsx')
+  const memberIds = ['removed', 'legacy', 'disabled', 'unconfigured']
+  const room = { memberIds, chair: 'removed' }
+  const defaults = { defaultMemberIds: memberIds, defaultChair: room.chair }
+  const render = (component, props) => renderToStaticMarkup(createElement(component, props))
+  const form = { members, tombstones, defaults, projects: [] }
+  const candidateCount = html => (html.match(/class="shrink-0 accent-accent"/g) ?? []).length
+
+  const created = render(RoomFormDialog, form)
+  assert.match(created, /已跳过：已删除渠道（已移除）、停用渠道（已停用）、自定义名称（需配置）/)
+  assert.match(created, /<option value="legacy" selected="">/)
+  assert.equal(candidateCount(created), 2)
+  assert.doesNotMatch(created, /去配置/)
+
+  const edited = render(RoomFormDialog, { ...form, room })
+  assert.doesNotMatch(edited, /已跳过/)
+  assert.match(edited, /<option value="removed" selected="">已删除渠道<\/option>/)
+  assert.equal(candidateCount(edited), 5)
+
+  const panel = render(MembersPanel, { members, tombstones, room, accounts: [] })
+  for (const label of ['已删除渠道', '已移除', '已停用', '需配置']) assert.ok(panel.includes(label), label)
+  assert.doesNotMatch(panel, /aria-label="停止 已删除渠道"/)
+  const choices = render(MembersPanel, { members, accounts: [] })
+  assert.match(choices, /Claude/)
+  assert.doesNotMatch(choices, /停用渠道|自定义名称/)
+
+  const settings = render(RosterFields, { members, roster: { memberIds: ['disabled', 'unconfigured'], chair: 'disabled' } })
+  assert.equal(candidateCount(settings), members.length)
+  assert.match(settings, /<option value="disabled" selected="">停用渠道<\/option>/)
+})

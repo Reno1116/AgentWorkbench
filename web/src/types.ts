@@ -119,6 +119,8 @@ export type ChatMessage = {
   seq: number
   role: 'user' | 'member' | 'system'
   memberId?: string
+  memberLabel?: string
+  from?: string
   kind: 'chat' | 'dispatch' | 'status'
   text: string
   at: string

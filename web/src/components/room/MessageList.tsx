@@ -1,13 +1,15 @@
 import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { ChatMessage, HistoryRecord, Member, Room } from '../../types'
+import type { ChatMessage, HistoryRecord, Member, MemberTombstone, Room } from '../../types'
+import { resolveMessageAuthor } from '../../lib/memberEligibility'
 import { collapseDispatchLines } from '../../lib/message-filter'
 import { Icon } from '../Icon'
 import { Button } from '../ui/button'
 import { MessageRow, type DisplayMessage, type MessageHandlers } from './MessageRow'
 import { MessageContextMenu, type MessageMenuRequest } from './MessageContextMenu'
 
-function MessageList({ messages, children, history = false, roster, directory, onForward, onQuote }: MessageHandlers & {
+function MessageList({ messages, children, history = false, roster, directory, tombstones, onForward, onQuote }: MessageHandlers & {
   messages: DisplayMessage[]; children?: ReactNode; history?: boolean; roster: Member[]; directory: Map<string, Member>
+  tombstones?: Record<string, MemberTombstone>
 }) {
   const list = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -69,7 +71,7 @@ function MessageList({ messages, children, history = false, roster, directory, o
           if (round !== undefined) previousRound = round
           return <Fragment key={message.id}>
             {startsRound && <div className="system-line message-round" role="heading" aria-level={3}><span>第 {round} 轮</span></div>}
-            <MessageRow message={message} roster={roster} directory={directory} history={history}
+            <MessageRow message={message} roster={roster} directory={directory} tombstones={tombstones} history={history}
               quoted={message.role === 'user' && message.replyTo ? byId.get(message.replyTo) : undefined}
               onQuote={history ? undefined : onQuote} onForward={history ? undefined : onForward}
               onOpenMenu={history ? undefined : openMenu} />
@@ -85,9 +87,10 @@ function MessageList({ messages, children, history = false, roster, directory, o
   </div>
 }
 
-export function RoomMessages({ messages, members, allMembers, chair, seats, children, ...handlers }: MessageHandlers & {
+export function RoomMessages({ messages, members, allMembers, chair, seats, tombstones, children, ...handlers }: MessageHandlers & {
   messages: ChatMessage[]; members: Member[]; allMembers: Member[]; children?: ReactNode
   chair: Room['chair']; seats?: Room['roster']
+  tombstones?: Record<string, MemberTombstone>
 }) {
   const directory = useMemo(() => new Map([...allMembers, ...members].map(member => [member.id, member])), [allMembers, members])
   const display = useMemo(() => messages.map(message => {
@@ -96,9 +99,10 @@ export function RoomMessages({ messages, members, allMembers, chair, seats, chil
     const roomRole = message.role === 'member' && !message.guest && memberId
       ? memberId === chair ? '总控' : seats?.[memberId]?.tier === 2 ? '开发' : '策划'
       : undefined
-    return { ...message, member, roomRole, from: message.role === 'member' && !member ? memberId : undefined }
-  }), [chair, directory, messages, seats])
-  return <MessageList messages={display} roster={members} directory={directory} {...handlers}>{children}</MessageList>
+    const { label: authorLabel, removed: memberRemoved } = resolveMessageAuthor(message, member, tombstones)
+    return { ...message, member, roomRole, authorLabel, memberRemoved }
+  }), [chair, directory, messages, seats, tombstones])
+  return <MessageList messages={display} roster={members} directory={directory} tombstones={tombstones} {...handlers}>{children}</MessageList>
 }
 
 export function HistoryMessages({ record, members }: { record: HistoryRecord; members: Member[] }) {
