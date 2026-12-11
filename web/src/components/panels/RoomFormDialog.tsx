@@ -1,0 +1,245 @@
+import { useId, useState, type FormEvent } from 'react'
+import { X, Trash2 } from 'lucide-react'
+import type { Member, Project, Room, RoomFormFields, RoomRoster, RoomSwitches, RoomTemplate, RosterSeat, Settings } from '../../types'
+import { AccountBadge, Avatar, memberName, statusText } from '../Identity'
+import { Button } from '../ui/button'
+import { Card } from '../ui/card'
+import { Dialog } from '../ui/dialog'
+import { Input } from '../ui/input'
+import { Switch } from '../ui/switch'
+
+const templateDescriptions: Record<string, string> = {
+  'teamily-v1': '多角色协作，配备专门的执行席',
+  'light-discuss': '小组讨论与方案梳理',
+  'review-room': '方案或改动评审',
+}
+
+export function RosterFields({ members, roster, change, disabled, label = '选择成员', chairLabel = '总控', minMembers = 2, seats, onSeatChange }: {
+  members: Member[]; roster: RoomRoster; change: (value: RoomRoster) => void; disabled: boolean; label?: string; chairLabel?: string; minMembers?: number
+  seats?: Record<string, RosterSeat>; onSeatChange?: (id: string, tier: 1 | 2) => void
+}) {
+  const { memberIds, chair } = roster
+  const memberLimit = 8
+  function toggle(id: string) {
+    const next = memberIds.includes(id) ? memberIds.filter(item => item !== id) : [...memberIds, id]
+    const nextChair = next.includes(chair) ? chair : next.includes('claude-gala') ? 'claude-gala' : next[0] ?? ''
+    change({ memberIds: next, chair: nextChair })
+  }
+  return <>
+    <fieldset className="min-w-0" disabled={disabled}><legend className="mb-1 wb-caption text-t2">{label}（{memberIds.length} / {memberLimit}，至少 {minMembers} 名）</legend>
+      <div className="divide-y divide-line">{members.map(member => {
+        const selected = memberIds.includes(member.id)
+        const isChair = selected && member.id === chair
+        const tier = seats?.[member.id]?.tier === 2 ? 2 : 1
+        return <div className="flex min-h-7 items-center gap-2 py-1" key={member.id}>
+          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+            <input type="checkbox" className="shrink-0 accent-accent" checked={selected} disabled={memberIds.length >= memberLimit && !selected} onChange={() => toggle(member.id)} />
+            <Avatar id={member.id} accountKind={member.accountKind} vendor={member.vendor} src={member.avatar} small />
+            <span className="min-w-0 truncate" title={memberName(member)}>{memberName(member)}</span><AccountBadge kind={member.accountKind} />
+            <small className="ml-auto shrink-0 wb-caption text-t2" title={member.detail}>{statusText[member.status]}</small>
+          </label>
+          {selected && onSeatChange && (isChair
+            ? <span className="shrink-0 wb-caption text-t2">总控</span>
+            : <select className="wb-select h-6 w-auto shrink-0 wb-caption" aria-label={`${memberName(member)} 角色`} value={tier} disabled={disabled}
+                onChange={event => onSeatChange(member.id, event.target.value === '2' ? 2 : 1)}>
+                <option value="1">策划</option>
+                <option value="2">开发</option>
+              </select>)}
+        </div>
+      })}</div>
+    </fieldset>
+    <label className="grid gap-1 wb-caption text-t2">{chairLabel}<select className="wb-select" value={chair} onChange={event => change({ memberIds, chair: event.target.value })} required disabled={disabled}>
+      {!memberIds.length && <option value="">请先选择成员</option>}
+      {memberIds.map(id => <option value={id} key={id}>{memberName(members.find(member => member.id === id), id)}</option>)}
+    </select></label>
+  </>
+}
+
+type LegacySwitches = Pick<RoomSwitches, 'autoStart' | 'onlyChairReads'>
+
+export function RelaySwitches({ value, change, disabled, prefix = '' }: {
+  value: LegacySwitches; change: (key: keyof LegacySwitches, checked: boolean) => void; disabled: boolean; prefix?: string
+}) {
+  return <div className="divide-y divide-line">
+    <FlowSwitch label={prefix + '自动开干'} checked={value.autoStart ?? false} disabled={disabled} change={checked => change('autoStart', checked)} />
+    <FlowSwitch label={prefix + '仅主控读'} checked={value.onlyChairReads ?? false} disabled={disabled} change={checked => change('onlyChairReads', checked)} />
+  </div>
+}
+
+function FlowSwitch({ label, checked = false, disabled, change }: {
+  label: string; checked?: boolean; disabled: boolean; change?: (checked: boolean) => void
+}) {
+  const id = useId()
+  return <div className="flex min-h-7 items-center justify-between gap-2">
+    <label htmlFor={id} className={disabled ? 'text-t2' : undefined}>{label}</label>
+    <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={change} />
+  </div>
+}
+
+export function RoomFormDialog({ projects, project, members, room, defaults, templates = [], submit, archive, deleteRoom, close, flowLocked, flowError, onFlowChange }: {
+  projects: Project[]; project?: Project; members: Member[]; room?: Room; defaults: Settings; templates?: RoomTemplate[]
+  submit: (body: RoomFormFields) => Promise<void>
+  flowLocked: boolean; flowError: string; onFlowChange: (patch: RoomSwitches) => void
+  archive: (value: boolean) => Promise<void>; deleteRoom: (room: Room) => void; close: () => void
+}) {
+  const [title, setTitle] = useState(room?.title ?? '')
+  const [selectedProject, setProject] = useState(project?.id ?? projects[0]?.id ?? '')
+  const [roster, setRoster] = useState<RoomRoster>({ memberIds: room?.memberIds ?? defaults.defaultMemberIds, chair: room?.chair ?? defaults.defaultChair })
+  const [seats, setSeats] = useState<Record<string, RosterSeat>>(() => room?.roster ? { ...room.roster } : {})
+  const [template, setTemplate] = useState<RoomTemplate>()
+  const [switches, setSwitches] = useState<RoomSwitches>({
+    autoStart: defaults.autoStart ?? false, onlyChairReads: defaults.onlyChairReads ?? false,
+    autoReview: true, autoMerge: false, discussion: false, discussionMaxRounds: 3,
+  })
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const minMembers = template || room?.templateId ? 1 : 2
+
+  function chooseTemplate(id: string) {
+    const next = templates.find(item => item.id === id)
+    setTemplate(next)
+    if (!title.trim() || title === template?.label) setTitle(next?.label ?? '')
+    setRoster({ memberIds: next?.memberIds ?? defaults.defaultMemberIds, chair: next?.chair ?? defaults.defaultChair })
+    setSeats(next?.roster ? { ...next.roster } : {})
+    setSwitches({
+      autoStart: next?.autoStart ?? defaults.autoStart ?? false, onlyChairReads: next?.onlyChairReads ?? defaults.onlyChairReads ?? false,
+      autoReview: next?.autoReview ?? true, autoMerge: next?.autoMerge ?? false,
+      discussion: next?.discussion ?? false, discussionMaxRounds: next?.discussionMaxRounds ?? 3,
+    })
+  }
+
+  function updateSeat(id: string, tier: 1 | 2) {
+    setSeats(current => {
+      const existing = current[id]
+      if (tier === 2) return { ...current, [id]: { ...existing, tier: 2, alwaysReply: false, canDispatch: false } }
+      return { ...current, [id]: { ...existing, tier: 1, alwaysReply: id === roster.chair } }
+    })
+  }
+
+  function handleRosterChange(next: RoomRoster) {
+    setRoster(next)
+    setSeats(current => {
+      const updated: Record<string, RosterSeat> = { ...current }
+      for (const id of next.memberIds) {
+        if (!updated[id]) updated[id] = { tier: 1, alwaysReply: id === next.chair, canDispatch: id === next.chair }
+      }
+      if (next.chair) updated[next.chair] = { ...updated[next.chair], tier: 1, alwaysReply: true, canDispatch: true }
+      return updated
+    })
+  }
+
+  async function action(run: () => Promise<void>) {
+    setPending(true)
+    setError('')
+    try { await run() }
+    catch (error) { setError(error instanceof Error ? error.message : '保存失败') }
+    finally { setPending(false) }
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (pending || roster.memberIds.length < minMembers) return
+    const nextRoster: Record<string, RosterSeat> = {}
+    for (const id of roster.memberIds) {
+      const base = seats[id] ?? (room?.roster ?? template?.roster)?.[id]
+      if (id === roster.chair) {
+        nextRoster[id] = { ...base, tier: 1, alwaysReply: true, canDispatch: true }
+      } else if (base?.tier === 2) {
+        nextRoster[id] = { ...base, tier: 2, alwaysReply: false, canDispatch: false }
+      } else {
+        nextRoster[id] = { ...base, tier: 1, alwaysReply: false }
+      }
+    }
+    void action(() => submit({
+      title, project: selectedProject, ...roster, roster: nextRoster,
+      ...(!room && { ...switches, templateId: template?.id, maxRelay: template?.maxRelay, dailyBudget: template?.dailyBudget ?? defaults.dailyBudget }),
+    }))
+  }
+
+  const flow = room ?? switches
+  const flowDisabled = pending || Boolean(room && flowLocked)
+  const changeFlow = room ? onFlowChange : (patch: RoomSwitches) =>
+    setSwitches(current => ({ ...current, ...patch }))
+  const heading = room ? '房间设置' : '新建房间'
+  const previewIds = template?.memberIds ?? defaults.defaultMemberIds
+  const previewChair = template?.chair ?? defaults.defaultChair
+
+  return <Dialog label={heading} onDismiss={() => { if (!pending) close() }} className="w-[520px]">
+    <form className="grid gap-4 p-4" onSubmit={handleSubmit}>
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="wb-title-lg">{heading}</h2>
+        <Button variant="ghost" size="icon" aria-label="关闭" onClick={close} disabled={pending}><X size={15} strokeWidth={1.5} /></Button>
+      </header>
+      {!room && <>
+        <fieldset disabled={pending} className="min-w-0">
+          <legend className="mb-2 wb-title-md">房间模板</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {[{ id: '', label: '工作台默认配置' }, ...templates].map(item => {
+              const selected = item.id === (template?.id ?? '')
+              return <Card key={item.id} className={selected ? 'border-accent ring-1 ring-accent p-0' : 'p-0'}>
+                <label className="relative flex min-h-8 cursor-pointer items-center px-2 wb-title-md">
+                  <input className="peer sr-only" type="radio" name="room-template" value={item.id}
+                    checked={selected} onChange={() => chooseTemplate(item.id)} />
+                  <span className="absolute inset-0 rounded-lg peer-focus-visible:outline-2 peer-focus-visible:outline-accent" aria-hidden="true" />
+                  {item.label}
+                </label>
+              </Card>
+            })}
+          </div>
+          <div aria-live="polite" className="mt-2 grid gap-1 wb-caption text-t2">
+            <p>{template ? template.description || templateDescriptions[template.id] || template.label : '使用工作台保存的成员和流程设置'}</p>
+            <ul className="flex flex-wrap gap-x-3 gap-y-1">
+              {previewIds.map(id => {
+                const member = members.find(member => member.id === id)
+                return <li className="flex min-w-0 items-center gap-1" key={id}>
+                  <Avatar id={id} accountKind={member?.accountKind} vendor={member?.vendor} src={member?.avatar} small />
+                  <span className="truncate">{memberName(member, id)}</span><AccountBadge kind={member?.accountKind} />
+                  <span className="shrink-0">· {id === previewChair ? '总控' : template?.roster?.[id]?.tier === 2 ? '开发' : '策划'}</span>
+                </li>
+              })}
+            </ul>
+          </div>
+        </fieldset>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="grid gap-1 wb-caption text-t2">房间名称
+            <Input autoFocus required maxLength={120} value={title} disabled={pending} onChange={event => setTitle(event.target.value)} placeholder="例如：方案会诊" />
+          </label>
+          <label className="grid gap-1 wb-caption text-t2">项目
+            <select className="wb-select" value={selectedProject} disabled={pending} onChange={event => setProject(event.target.value)} required>
+              {projects.map(project => <option value={project.id} key={project.id}>{project.label}</option>)}
+            </select>
+          </label>
+        </div>
+      </>}
+      <RosterFields members={members} roster={roster} change={handleRosterChange} disabled={pending} minMembers={minMembers} seats={seats} onSeatChange={updateSeat} />
+      <fieldset className="min-w-0 border-t border-line pt-1">
+        <legend className="pr-2 wb-title-md">流程</legend>
+        <div className="divide-y divide-line">
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            <FlowSwitch label="互相讨论" checked={flow.discussion} disabled={flowDisabled} change={discussion => changeFlow({ discussion })} />
+            <label className="flex items-center gap-2 wb-caption text-t2">讨论轮数上限
+              <select className="wb-select h-7 w-auto" value={flow.discussionMaxRounds ?? 3} disabled={flowDisabled}
+                onChange={event => changeFlow({ discussionMaxRounds: Number(event.target.value) })}>
+                {[1, 2, 3, 4, 5, 6].map(rounds => <option key={rounds} value={rounds}>{rounds} 轮</option>)}
+              </select>
+            </label>
+          </div>
+          <FlowSwitch label="自动审核" checked={flow.autoReview} disabled={pending || Boolean(room?.archived)} change={autoReview => changeFlow({ autoReview })} />
+          <FlowSwitch label="审核通过自动落地" checked={flow.autoMerge} disabled={flowDisabled} change={autoMerge => changeFlow({ autoMerge })} />
+        </div>
+        {flowError && <p role="alert" className="wb-caption text-danger">{flowError}</p>}
+      </fieldset>
+      {error && <p role="alert" className="wb-caption text-danger">{error}</p>}
+      <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+        {room && <>
+          <Button variant="ghost" disabled={pending} onClick={() => void action(() => archive(!room.archived))}>{room.archived ? '恢复房间' : '归档房间'}</Button>
+          <Button variant="danger" className="mr-auto" disabled={pending} onClick={() => deleteRoom(room)}><Trash2 size={15} strokeWidth={1.5} />删除房间</Button>
+        </>}
+        <Button disabled={pending} onClick={close}>取消</Button>
+        <Button variant="primary" size="lg" type="submit" disabled={pending || roster.memberIds.length < minMembers || (!room && (!title.trim() || !selectedProject))}>
+          {pending ? '保存中' : room ? '保存' : '创建房间'}
+        </Button>
+      </footer>
+    </form>
+  </Dialog>
+}

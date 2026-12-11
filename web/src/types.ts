@@ -1,0 +1,176 @@
+export type MemberStatus = 'idle' | 'working' | 'awaiting' | 'error' | 'offline' | 'disabled' | 'missing'
+
+export type Member = {
+  id: string
+  label: string
+  displayName?: string
+  avatar?: string
+  vendor?: string
+  accountKind?: 'company' | 'personal' | 'third-party'
+  status: MemberStatus
+  available: boolean
+  writeCapable?: boolean
+  degraded?: { reason: string; detail?: string } | null
+  accessType?: 'cli' | 'api'
+  modelsSource?: 'preset' | 'provider' | 'agy' | 'broco' | 'gateway'
+  modelsStale?: boolean
+  writeTransport?: 'broco' | 'none' | 'claude-stream' | 'codex-app' | 'acp' | 'ssh-stream' | 'native' | string
+  supportedModels: string[]
+  allowCustomModel: boolean
+  supportedEfforts: string[]
+  modelEfforts?: Record<string, string[]>
+  defaultModel?: string
+  detail?: string
+  elapsedMs?: number
+}
+
+export type Project = { id: string; label: string; root: string }
+export type RosterSeat = { tier: 1 | 2; alwaysReply?: boolean; canDispatch?: boolean; instruction?: string }
+export type RoomSwitches = {
+  autoStart?: boolean; onlyChairReads?: boolean; autoReview?: boolean; autoMerge?: boolean
+  discussion?: boolean; discussionMaxRounds?: number
+}
+export type RoomTemplate = Required<RoomSwitches> & {
+  id: string; label: string; description?: string; memberIds: string[]; chair: string
+  roster: Record<string, RosterSeat>; maxRelay: number; dailyBudget: number
+}
+export type MessageRead = { memberId: string; state: 'read' | 'silent' }
+export type InterjectReceipt = {
+  outcome: 'injected' | 'queued' | 'queued_local' | 'rejected' | 'uncertain'
+  targetMemberId: string
+  message: string
+}
+export type SendMessageReceipt =
+  | { route: 'wave' | 'side'; seq: number; routed: string[]; skipped: { memberId: string; status: string }[] }
+  | ({ route: 'interject' } & InterjectReceipt)
+export type RelayState = {
+  epoch?: number; round?: number; depth?: number; maxRelay?: number
+  status: 'idle' | 'running' | 'awaiting-user' | 'stopped'; reason?: string; pendingWave?: unknown
+}
+export type PendingAction = {
+  actionId: string; kind: 'dispatch' | 'apply'; status: 'awaiting' | 'accepted' | 'rejected' | 'done'
+  sourceSeq: number; fromMemberId: string; targetMemberId: string; task: string; at?: string
+  core?: boolean
+}
+export type Room = RoomSwitches & {
+  allowMemberWrite?: boolean
+  approvalTier?: ApprovalTier
+  memberModels?: Record<string, MemberOverride>
+  id: string; title: string; project: string; chair: string; memberIds: string[]; createdAt: string; archived: boolean
+  schema?: 1 | 2; roster?: Record<string, RosterSeat>; maxRelay?: number; dailyBudget?: number; templateId?: string; guests?: string[]
+}
+export type ApprovalTier = 'auto' | 'full'
+export type ApprovalDecision = 'allow' | 'deny' | 'allow_session'
+export type ApprovalRecord = {
+  id: string
+  roomId: string
+  runId?: string | null
+  sessionId?: string | null
+  memberId: string | null
+  kind: 'tool_call' | 'changeset_merge'
+  tier: ApprovalTier
+  tool: { name: string; target?: string | null; command?: string | null; risk?: string | null }
+  decision: 'pending' | ApprovalDecision | 'expired' | 'superseded' | 'replayed'
+  reason?: string | null
+  rule?: string | null
+  actor?: string | null
+  deadlineAt?: number | string
+  expiresInMs?: number
+  replayOf?: string | null
+  diffRef?: string | null
+}
+export type RoomRoster = Pick<Room, 'memberIds' | 'chair'>
+export type RoomFormFields = RoomRoster & RoomSwitches & {
+  title: string; project: string; templateId?: string; roster?: Room['roster']; dailyBudget?: number; maxRelay?: number
+}
+export type MemberOverride = { model: string; effort: string }
+export type MemberProfile = { name?: string; avatar?: string }
+export type MemberProfilePatch = { name?: string | null; avatar?: string | null }
+export type SettingsFields = Pick<RoomSwitches, 'autoStart' | 'onlyChairReads'> & {
+  defaultMemberIds: string[]; defaultChair: string; memberOverrides: Record<string, MemberOverride>
+  dailyBudget?: number; memberProfiles?: Record<string, MemberProfilePatch>
+}
+export type Settings = Omit<SettingsFields, 'memberProfiles'> & { schema: 1; memberProfiles?: Record<string, MemberProfile> }
+export type ProviderId = 'glm' | 'deepseek' | 'gala'
+export type ProviderInfo = {
+  id: ProviderId; configured: boolean; keySource?: 'none' | 'saved' | 'local-claude'
+  baseUrl: string; model: string; models: string[]; modelsFetchedAt: string | null; lockedBaseUrl?: string
+}
+export type ProviderPatch = Partial<Pick<ProviderInfo, 'baseUrl' | 'model'>> & { apiKey?: string; clearKey?: boolean }
+
+export type ChatMessage = {
+  id: string
+  seq: number
+  role: 'user' | 'member' | 'system'
+  memberId?: string
+  kind: 'chat' | 'dispatch' | 'status'
+  text: string
+  at: string
+  replyTo?: string
+  routed?: string[]
+  partial?: boolean
+  reads?: MessageRead[]
+  guest?: boolean
+}
+
+export type QuotaAccount = {
+  id: string
+  status?: string
+  message?: string
+  missing?: string[]
+  windows?: { id: string; label: string; minutes: number; remainingPercent: number | null; resetsAt?: string | null }[]
+  budgets?: { id: string; label: string; limit: string | null; remaining: string | null; resetsAt?: string | null }[]
+}
+
+export type Bootstrap = {
+  token: string; rooms: Room[]; projects: Project[]; members: Member[]; settings: Settings
+  quotas: { accounts: QuotaAccount[] }; providers?: Partial<Record<ProviderId, ProviderInfo>>
+  modelsUpdatedAt?: string | null
+  templates?: RoomTemplate[]
+}
+export type ChangeFile = { path: string; added: number; removed: number; binary?: boolean }
+export type ChangeRecord = {
+  changeId: string; roomId?: string; memberId: string
+  status: 'preparing' | 'awaiting' | 'applied' | 'discarded' | 'stale' | 'too_large' | 'reviewing' | 'needs_human' | 'verifying' | 'reverted'
+  review?: {
+    round: number; reviewerId: string | null; verdict: 'pass' | 'block' | null
+    blockers: { file: string; line: number; message: string }[]; reason?: string; at: string
+  }
+  baseSha?: string; files?: ChangeFile[]; added?: number; removed?: number; truncated?: boolean
+  auto?: boolean; verify?: { ok: boolean; ms?: number; reason?: string }; revertedAt?: string
+  autoMergeReason?: string
+  suggestedCommit?: string
+  conflict?: { code?: string; reason: string; files?: string[]; options?: string[] }
+  at?: string; updatedAt?: string
+}
+export type ChangeDiff = { changeId: string; diff: string; truncated: boolean }
+export type RoomDetail = {
+  room: Room; members: Member[]; messages: ChatMessage[]; cursor: number
+  relay?: RelayState; actions?: PendingAction[]; changes?: ChangeRecord[]; dailyDispatches?: number
+}
+export type HistorySummary = {
+  id: string
+  title: string
+  project: string
+  preview?: string
+  worker?: string
+  workerLabel?: string
+  caller?: string
+  origin?: string
+  statusLabel?: string
+  updatedAt?: string | null
+}
+export type HistoryRecord = HistorySummary & {
+  sourceLabel?: string
+  warning?: string
+  messages: { id: string; kind: string; from: string; to?: string; at: string | null; text: string; round?: number; timeLabel?: string }[]
+}
+
+export function time(value?: string | null) {
+  if (!value || !Number.isFinite(Date.parse(value))) return ''
+  return new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value))
+}
+
+export function date(value: string) {
+  return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(value))
+}

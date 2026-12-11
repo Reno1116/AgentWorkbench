@@ -1,0 +1,66 @@
+# AgentDialogue Workbench（协作工作台）
+
+本地多模型协作工作台，服务默认监听 `http://127.0.0.1:4520`（双击 **打开协作对话.cmd** 或执行 `node server.mjs` 启动，仅允许本机回环地址访问，不支持直接暴露给局域网多人共用）。
+
+## 新同事上手指南
+
+### 1. 运行环境要求
+- **Node.js ≥ 24**（使用内置 `node:sqlite` 与原生 ES Module，后端无第三方 npm 运行时依赖）。
+- **Git**（用于写入模式下创建隔离 worktree、生成差异补丁与自动合入/回退）。
+- **前端构建**（仅修改 `web/` 时需要）：仓库已附带编译好的静态产物 `public/workbench/`，直接启动无需构建；如需重新构建请执行 `npm --prefix web ci && npm --prefix web run build`。
+
+### 2. 一键环境体检与安装（新同事首次使用）
+双击 **安装环境.cmd**（或运行 `powershell -NoProfile -ExecutionPolicy Bypass -File Setup.ps1`）：
+- 自动检测并尝试安装 **Node.js ≥ 24**、**Git**、**`@yanauto/broco`** 及 **Claude/Codex CLI**。
+- 自动将通用只读/公司包装器模板（`integrations/wrappers/claude-gala.ps1`、`codex-gala.ps1`）安装到 `~/.local/bin/`（不覆盖已有文件）。
+- 提示输入一次您的 **Gala AI Key**（掩码输入，不回显）：自动合并配置 `~/.claude/settings.json` 与 `~/.codex/config.toml`（保留原有设置），让 `claude-gala` 与 `codex-gala` 直接连上公司内网网关；也可回车跳过。
+- 若未检测到可用本地 CLI，自动将首次默认房间成员设为纯 API 成员（`deepseek` / `glm` / `gala`），避免首次打开满屏离线。
+
+### 3. 快速启动
+```powershell
+node server.mjs
+```
+启动后浏览器打开 <http://127.0.0.1:4520> 即可进入 Workbench。
+
+首次启动时会自动在 `data/`（可通过 `AGENT_DIALOGUE_DATA` 覆盖）下初始化：
+- `model-gates.json`：模型门禁开关（默认开启 `codex`、`codex-gala`、`claude-gala`、`claude-me`、`deepseek`）。
+- `control/projects.json`：默认登记当前仓库目录，可在网页右上角「设置」中新增或管理项目。
+- `control/adapters.json`、`control/settings.json`：成员与默认房间配置。
+
+### 4. 成员接入方式（API 成员 vs 本机 CLI 成员）
+- **API 类成员（推荐新同事优先使用，跨平台开箱即用）**：DeepSeek、GLM、Gala 网关等，直接在工作台「设置 → 模型与凭据」中填入对应 API Key / Base URL 即可使用。
+- **本机 CLI 成员**：`claude-gala`、`claude-me`、`codex-gala`、`codex-me` 默认探测本机 `~/.local/bin/<id>.ps1`（Windows PowerShell 包装器）；代码写入与跨模型复核通道依赖本机安装并运行 `@yanauto/broco`。未安装对应 CLI 或 `broco` 时，相关成员会显示为「离线 / 未安装」，不影响 API 成员正常对话。
+
+### 5. 常用环境变量
+- `AGENT_DIALOGUE_PORT`：服务端口，默认 `4520`。
+- `AGENT_DIALOGUE_DATA`：运行数据目录，默认仓库下的 `data/`。
+- `AGENT_DIALOGUE_WORKTREE_ROOT`：写入模式隔离 worktree 根目录，默认位于当前仓库上级目录的 `.worktrees`。
+- `BROCO_HOME`：自定义 `.broco` 数据目录，默认读取当前用户主目录下的 `.broco`。
+- `NIGHTSHIFT_RUNS_DIR`：可选的外部调度运行状态目录。
+
+## 额度与余额
+
+顶部额度条展示各账号摘要，点击可展开详情。每分钟自动查询，也可手动刷新；缺失、失败或过期时保留清晰占位或上次成功值，不伪造 0 或 100%。查询只调用额度/余额接口，凭据仅保存在服务端，不会下发给前端页面。
+
+## 启动与验证
+
+```powershell
+node server.mjs
+node --test test/*.test.mjs
+node tools/control-smoke.mjs
+powershell -NoProfile -ExecutionPolicy Bypass -File integrations/Test-DialogueLog.ps1
+```
+
+### 6. 检测 `claude-gala` / `codex-gala` 联通失败
+如果网页提示 `claude-gala` 联通或运行失败，可在终端执行以下任一命令查看真实原因：
+```powershell
+# 1) 直接实测 claude-gala CLI（会打印网关/认证/模型具体报错）
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.local\bin\claude-gala.ps1" -Dir . -ReadOnly "仅回复OK"
+
+# 2) 查看最近调用日志
+Get-Content "$env:USERPROFILE\.local\state\claude-gala\calls.log" -Tail 20
+```
+
+## 接入与撤销
+
+`integrations/Install.ps1` 先校验并备份本地 Claude/broco 入口，再以原子替换补上调用记录点（原件和哈希位于 `data/integration-backups/<时间>/installation.json`）。包升级若覆盖入口需重新接入；撤销时可依据备份清单恢复原始脚本。

@@ -1,0 +1,15 @@
+data/
+data/control/
+evidence/
+node_modules/
+web/node_modules/
+*.log
+__pycache__/
+*.pyc
+assets/
+!/public/workbench/assets/
+!/public/workbench/assets/**
+!/web/src/assets/
+!/web/src/assets/**
+build/
+public/media/*.mp4
