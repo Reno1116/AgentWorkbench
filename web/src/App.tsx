@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { memberName } from './components/Identity'
-import { control, controlRelay, decideAction, mutation, request, sendRoomMessage, updateRoom, useBootstrap, useRoom } from './api'
+import { control, controlRelay, createWorkspace, decideAction, mutation, pickWorkspaceFolder, request, sendRoomMessage, updateRoom, useBootstrap, useRoom, type FolderSelection } from './api'
 import { Composer, HistoryMessages, RoomHeader, RoomMessages, relayPaused, TodoBar, type Quote } from './components/room'
 import { ApprovalCard } from './components/room/ApprovalCard'
 import { DeleteRoomDialog, DiffPanel, MembersPanel, RoomFormDialog, SettingsDialog } from './components/panels'
+import { NewWorkspaceDialog } from './components/panels/NewWorkspaceDialog'
 import { AppShell } from './components/shell/AppShell'
 import { Sidebar } from './components/shell/Sidebar'
 import { Toolbar, type DrawerView } from './components/shell/Toolbar'
@@ -18,6 +19,11 @@ type Route = { kind: 'rooms' | 'history'; id?: string }
 const desktopQuery = '(min-width: 1100px)'
 const pushQuery = '(min-width: 1280px)'
 const roomIdPattern = /^r_[a-f0-9]{32}$/
+
+function recentRoom(rooms: Room[], activity?: Record<string, number>, liveActivity?: Map<string, number>) {
+  const time = (room: Room) => Math.max(activity?.[room.id] ?? Date.parse(room.createdAt), liveActivity?.get(room.id) ?? 0)
+  return [...rooms].sort((a, b) => Number(a.archived) - Number(b.archived) || time(b) - time(a))[0]
+}
 
 function currentRoute(): Route {
   const [kind, segment] = window.location.hash.slice(2).split('/')
@@ -70,6 +76,12 @@ function useHistory(active: boolean, id: string | undefined) {
 export default function App() {
   const [route, setRoute] = useState(currentRoute)
   const [projectFilter, setProjectFilter] = useState('')
+  const [folder, setFolder] = useState<FolderSelection>()
+  const [picking, setPicking] = useState(false)
+  const [pickerError, setPickerError] = useState('')
+  const [workspaceNotice, setWorkspaceNotice] = useState('')
+  const initiallyOpened = useRef(false)
+  const liveActivity = useRef(new Map<string, number>())
   const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches)
   const [wideInspector, setWideInspector] = useState(() => window.matchMedia(pushQuery).matches)
   const [drawer, setDrawer] = useState<DrawerView | null>(null)
@@ -85,7 +97,7 @@ export default function App() {
   const [sendingId, setSendingId] = useState('')
   const [controllingId, setControllingId] = useState('')
   const [messageError, setMessageError] = useState<{ roomId: string; text: string }>()
-  const { data: boot, error: bootError, refresh, update, removeRoom, updateSettings } = useBootstrap()
+  const { data: boot, error: bootError, refresh, update, removeRoom, updateSettings, updateProject } = useBootstrap()
   const catalogKey = boot?.members.map(member => [member.id, member.status, member.detail, member.available, ...member.supportedModels].join('/')).join('|') ?? ''
   const historyMode = route.kind === 'history'
   const current = useRoom(!boot || historyMode ? undefined : route.id, boot?.token, update, removeRoom, catalogKey)
@@ -159,6 +171,25 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (!boot || initiallyOpened.current) return
+    initiallyOpened.current = true
+    const initial = currentRoute()
+    const next = initial.kind === 'rooms' && !initial.id ? recentRoom(boot.rooms, boot.roomActivity) : undefined
+    if (next) {
+      window.history.replaceState(null, '', `#/room/${next.id}`)
+      setRoute({ kind: 'rooms', id: next.id })
+    }
+  }, [boot])
+
+  useEffect(() => {
+    const last = current.data?.messages.at(-1)
+    if (room && last) {
+      const at = Date.parse(last.at)
+      if (Number.isFinite(at)) liveActivity.current.set(room.id, at)
+    }
+  }, [room, current.data?.messages])
+
+  useEffect(() => {
     setText('')
     setReply(undefined)
     setFocusSignal(0)
@@ -191,7 +222,42 @@ export default function App() {
 
   function navigate(kind: Route['kind'], id?: string, closeDrawer = true) {
     window.location.hash = kind === 'history' ? `/history${id ? `/${encodeURIComponent(id)}` : ''}` : id ? `/room/${id}` : '/'
+    setRoute({ kind, id })
     if (closeDrawer) setDrawer(null)
+  }
+
+  function switchWorkspace(root: string) {
+    setProjectFilter(root)
+    setSetup(null)
+    const next = recentRoom(rooms.filter(item => !root || item.project === root), boot?.roomActivity, liveActivity.current)
+    navigate('rooms', next?.id)
+  }
+
+  async function chooseFolder() {
+    if (!boot || picking) return
+    setPicking(true)
+    setPickerError('')
+    setWorkspaceNotice('')
+    try {
+      const next = await pickWorkspaceFolder(boot.token)
+      if (!next.cancelled) {
+        setDrawer(null)
+        setFolder(next)
+      }
+    } catch (error) {
+      setPickerError(error instanceof Error ? error.message : '无法选择文件夹')
+    } finally { setPicking(false) }
+  }
+
+  async function saveWorkspace(label: string) {
+    if (!boot || !folder) return
+    const { project, duplicate } = await createWorkspace(boot.token, folder.token, label)
+    updateProject(project)
+    setFolder(undefined)
+    setPickerError('')
+    setWorkspaceNotice(duplicate ? '该目录已有工作区，已为您切换' : '')
+    switchWorkspace(project.root)
+    void refresh()
   }
 
   function toggleDrawer(view: DrawerView, event: MouseEvent<HTMLButtonElement>) {
@@ -307,9 +373,11 @@ export default function App() {
 
   const closeDrawer = () => setDrawer(null)
   const sidebar = (mobile = false) => <Sidebar projects={projects} project={selectedProject} selectProject={project => {
-    setProjectFilter(project?.root ?? '')
-    navigate('rooms', undefined, false)
-  }} rooms={filteredRooms} mode={route.kind} selection={route.id} choose={choose}
+    setWorkspaceNotice('')
+    setPickerError('')
+    switchWorkspace(project?.root ?? '')
+  }} newWorkspace={() => void chooseFolder()} workspaceReady={Boolean(boot)} picking={picking}
+    rooms={filteredRooms} mode={route.kind} selection={route.id} choose={choose}
     newRoom={newRoom} canCreate={canCreate} onDelete={requestDelete} onArchive={target => void archiveFromList(target)} archiving={archiving}
     history={history.list} query={query} setQuery={setQuery} error={historyMode ? history.listError : bootError}
     hasCachedData={historyMode ? history.list.length > 0 : rooms.length > 0}
@@ -329,7 +397,7 @@ export default function App() {
   return <>
     <AppShell
       inspectorPushed={inspectorPushed}
-      toolbar={<Toolbar project={roomProject?.label ?? selectedProject?.label ?? (projects.length ? '全部项目' : 'AgentDialogue')}
+      toolbar={<Toolbar project={roomProject?.label ?? selectedProject?.label ?? '全部工作区'}
         room={room?.title ?? history.record?.title ?? (historyMode ? '历史记录' : '协作房间')}
         connection={connection} memberCount={members.length} running={running || runningMembers.length > 0} pendingCount={pendingCount}
         drawer={drawer} onDrawer={toggleDrawer} onSettings={() => setSettingsOpen(true)} settingsAvailable={Boolean(boot)} />}
@@ -343,6 +411,11 @@ export default function App() {
           changes={todo && boot ? <DiffPanel key={todo.room.id} {...todo} token={boot.token} recentChanges={recentChanges} error={feedback} />
             : <EmptyState variant="no-room-selected" />} />
       </>}>
+      {!folder && (picking || pickerError || workspaceNotice) && <div
+        role={pickerError ? 'alert' : 'status'} className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-1">
+        <span className={pickerError ? 'text-danger' : 'text-t2'}>{picking ? '正在等待系统文件夹选择窗口…' : pickerError || workspaceNotice}</span>
+        {!picking && <Button variant="ghost" size="sm" onClick={() => { setPickerError(''); setWorkspaceNotice('') }}>关闭</Button>}
+      </div>}
       {archiveError && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-1 text-danger">
         <span className="min-w-0 wrap-anywhere">{archiveError}</span><Button variant="ghost" size="sm" onClick={() => setArchiveError('')}>关闭</Button>
       </div>}
@@ -400,7 +473,7 @@ export default function App() {
               recipient={running ? memberLabel(room.chair) : defaultRecipient}
               running={running} runningMembers={runningMembers} reply={reply}
               clearReply={() => setReply(undefined)} send={() => void send()} error={feedback} sending={sendingId === room.id} blocked={roomPending} focusSignal={focusSignal} />}
-          </> : bootError && !rooms.length ? <EmptyState variant="error" className="flex-1" description={bootError}
+          </> : bootError && !boot ? <EmptyState variant="error" className="flex-1" description={bootError}
             action={{ label: '重试', onClick: () => void refresh() }} />
             : route.id ? current.error ? <EmptyState variant="error" className="flex-1" description={current.error}
               action={{ label: '重试', onClick: current.reload }} /> : <p role="status" className="m-auto text-t2">正在打开房间…</p>
@@ -411,10 +484,12 @@ export default function App() {
     </AppShell>
 
     {setup && boot && (setup === 'create' || room) && <RoomFormDialog key={setup === 'edit' ? room?.id : 'new'}
-      projects={projects} project={roomProject ?? selectedProject ?? projects[0]} members={allMembers} room={setup === 'edit' ? room : undefined}
+      projects={projects} project={(setup === 'edit' ? roomProject : selectedProject ?? roomProject) ?? projects[0]} members={allMembers} room={setup === 'edit' ? room : undefined}
       defaults={boot.settings} templates={boot.templates} submit={createOrUpdate} archive={archive} deleteRoom={requestDelete} close={() => setSetup(null)}
       flowLocked={Boolean(room?.archived || roomPending || running)} flowError={setup === 'edit' ? feedback : ''}
       onFlowChange={patch => void runRoomControl((target, token) => patchRoomSwitches(target, token, patch))} />}
+    {folder && <NewWorkspaceDialog key={folder.token} selection={folder} picking={picking} pickerError={pickerError}
+      repick={chooseFolder} save={saveWorkspace} close={() => { setFolder(undefined); setPickerError('') }} />}
     {settingsOpen && boot && <SettingsDialog members={allMembers} settings={boot.settings} providers={boot.providers}
       token={boot.token} refresh={refresh} save={saveSettings} close={() => setSettingsOpen(false)} />}
     {deleteTarget && <DeleteRoomDialog room={deleteTarget.room} trigger={deleteTarget.trigger} remove={confirmDelete} close={() => setDeleteTarget(undefined)} />}

@@ -39,9 +39,10 @@ function RoomRow({ room, selected, disabled, choose, archive, remove }: {
   </li>
 }
 
-export function Sidebar({ projects, project, selectProject, rooms, selection, mode, choose, newRoom, canCreate, onDelete, onArchive,
+export function Sidebar({ projects, project, selectProject, newWorkspace, workspaceReady, picking, rooms, selection, mode, choose, newRoom, canCreate, onDelete, onArchive,
   archiving, history, query, setQuery, error, hasCachedData, loading, retry, close }: {
   projects: Project[]; project?: Project; selectProject: (project: Project | undefined) => void
+  newWorkspace: () => void; workspaceReady: boolean; picking: boolean
   rooms: Room[]; selection?: string; mode: View; choose: (view: View, id?: string) => void
   newRoom: () => void; canCreate: boolean; onDelete: (room: Room, trigger: HTMLButtonElement | null) => void
   onArchive: (room: Room) => void; archiving?: string
@@ -61,18 +62,19 @@ export function Sidebar({ projects, project, selectProject, rooms, selection, mo
   const row = (room: Room) => <RoomRow key={room.id} room={room} selected={selection === room.id} disabled={Boolean(archiving)}
     choose={() => choose('rooms', room.id)} archive={() => onArchive(room)} remove={trigger => onDelete(room, trigger)} />
 
-  return <nav aria-label="项目与会话" className="flex h-full min-h-0 flex-col gap-2 p-3">
+  return <nav aria-label="工作区与会话" className="flex h-full min-h-0 flex-col gap-2 p-3">
     <div className="flex min-w-0 items-center gap-1">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" className="min-w-0 flex-1 justify-start" title={project?.root} aria-label={`选择项目，当前 ${project?.label ?? '全部项目'}`} disabled={!projects.length}>
-            <Folder size={15} strokeWidth={1.5} className="text-t2" /><span className="flex-1 truncate text-left">{project?.label ?? '全部项目'}</span>
+          <Button variant="outline" className="min-w-0 flex-1 justify-start" title={project?.root} aria-label={picking ? '等待系统窗口' : `选择工作区，当前 ${project?.label ?? '全部工作区'}`} disabled={!workspaceReady || picking}>
+            <Folder size={15} strokeWidth={1.5} className="text-t2" /><span className="flex-1 truncate text-left">{picking ? '等待系统窗口…' : project?.label ?? '全部工作区'}</span>
             <ChevronDown size={15} strokeWidth={1.5} className="text-t2" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-[var(--radix-dropdown-menu-trigger-width)]">
+          <DropdownMenuItem onSelect={newWorkspace}><Plus size={15} strokeWidth={1.5} />新建工作区</DropdownMenuItem>
           <DropdownMenuRadioGroup value={project?.id ?? ''} onValueChange={id => selectProject(projects.find(item => item.id === id))}>
-            <DropdownMenuRadioItem value="">全部项目</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="">全部工作区</DropdownMenuRadioItem>
             {projects.map(item => <DropdownMenuRadioItem key={item.id} value={item.id} title={item.root}>
               <span className="truncate">{item.label}</span>
             </DropdownMenuRadioItem>)}

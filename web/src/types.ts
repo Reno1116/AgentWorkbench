@@ -124,6 +124,7 @@ export type QuotaAccount = {
 
 export type Bootstrap = {
   token: string; rooms: Room[]; projects: Project[]; members: Member[]; settings: Settings
+  roomActivity?: Record<string, number>
   quotas: { accounts: QuotaAccount[] }; providers?: Partial<Record<ProviderId, ProviderInfo>>
   modelsUpdatedAt?: string | null
   templates?: RoomTemplate[]

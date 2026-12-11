@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Bootstrap, ChatMessage, MemberStatus, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
+import type { Bootstrap, ChatMessage, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
 import type { ApprovalDecision, ApprovalRecord, ApprovalTier, ChangeDiff, ChangeRecord, Member, MessageRead, PendingAction, RelayState, SendMessageReceipt } from './types'
 
 type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
@@ -28,6 +28,16 @@ export function mutation<T>(url: string, token: string, body: object | undefined
   const headers = new Headers({ 'X-Control-Token': token })
   if (body !== undefined) headers.set('Content-Type', 'application/json')
   return request<T>(url, { method, headers, body: JSON.stringify(body) })
+}
+
+export type FolderSelection = { cancelled: false; path: string; token: string }
+
+export function pickWorkspaceFolder(token: string) {
+  return mutation<FolderSelection | { cancelled: true }>(`${control}/workspaces/pick-folder`, token, {})
+}
+
+export function createWorkspace(controlToken: string, token: string, label: string) {
+  return mutation<{ project: Project; duplicate: boolean }>(`${control}/workspaces`, controlToken, { token, label })
 }
 
 export function controlRelay(roomId: string, token: string, action: 'continue' | 'stop') {
@@ -147,7 +157,13 @@ export function useBootstrap() {
     revision.current++
     setData(current => current && { ...current, settings })
   }, [])
-  return { data, error, refresh, update, removeRoom, updateSettings }
+  const updateProject = useCallback((project: Project) => {
+    revision.current++
+    setData(current => current && { ...current, projects: current.projects.some(item => item.id === project.id)
+      ? current.projects.map(item => item.id === project.id ? project : item)
+      : [...current.projects, project] })
+  }, [])
+  return { data, error, refresh, update, removeRoom, updateSettings, updateProject }
 }
 
 export function useRoom(id: string | undefined, token: string | undefined, update: (room: Room) => void, removeRoom: (id: string) => void, catalogKey: string) {

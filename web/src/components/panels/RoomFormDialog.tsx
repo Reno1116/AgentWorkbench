@@ -204,7 +204,7 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
           <label className="grid gap-1 wb-caption text-t2">房间名称
             <Input autoFocus required maxLength={120} value={title} disabled={pending} onChange={event => setTitle(event.target.value)} placeholder="例如：方案会诊" />
           </label>
-          <label className="grid gap-1 wb-caption text-t2">项目
+          <label className="grid gap-1 wb-caption text-t2">工作区
             <select className="wb-select" value={selectedProject} disabled={pending} onChange={event => setProject(event.target.value)} required>
               {projects.map(project => <option value={project.id} key={project.id}>{project.label}</option>)}
             </select>
