@@ -1,4 +1,4 @@
-import { Archive, ChevronRight, ChevronsDownUp, ExternalLink, Folder, FolderPlus, History, Lock, MessageSquare, MoreVertical, Plus, Search, X } from 'lucide-react'
+import { Archive, ChevronRight, ChevronsDownUp, ExternalLink, Folder, FolderPlus, History, MoreVertical, Plus, Search, X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import antumiLicense from '../../assets/antumi-license.json?url'
 import { cn } from '@/lib/cn'
@@ -19,11 +19,10 @@ function RoomRow({ room, selected, disabled, choose, archive, remove }: {
   room: Room; selected: boolean; disabled: boolean; choose: () => void; archive: () => void; remove: (trigger: HTMLButtonElement | null) => void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
-  const Icon = room.archived ? Lock : MessageSquare
-  return <li className={cn('wb-room-row flex h-7 min-w-0 items-center rounded-sm hover:bg-hover', selected && selectedStyle)}>
-    <Button variant="ghost" className={cn(rowStyle, 'w-auto flex-1 hover:bg-transparent', selected && 'text-t1')}
+  return <li className={cn('wb-room-row flex h-8 min-w-0 items-center rounded-sm hover:bg-hover', selected && selectedStyle)}>
+    <Button variant="ghost" className={cn(rowStyle, 'h-8 w-auto flex-1 text-[14px] hover:bg-transparent', selected && 'text-t1')}
       aria-current={selected ? 'page' : undefined} title={room.title} onClick={choose}>
-      <Icon size={15} strokeWidth={1.5} className="shrink-0" /><span className="truncate">{room.title}</span>
+      <span className="truncate">{room.title}</span>
     </Button>
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -58,9 +57,9 @@ function WorkspaceNode({ project, rooms, selection, selected, expanded, toggle, 
         aria-label={`${expanded ? '收起' : '展开'} ${project.label}`} onClick={toggle}>
         <ChevronRight size={15} strokeWidth={1.5} className={expanded ? 'rotate-90' : undefined} />
       </Button>
-      <Button variant="ghost" className={cn(rowStyle, 'w-auto flex-1 px-1', selected && 'text-t1')}
+      <Button variant="ghost" className={cn(rowStyle, 'h-8 w-auto flex-1 px-1 text-[14px]', selected && 'text-t1')}
         title={project.root} aria-current={selected ? 'true' : undefined} onClick={select}>
-        <Folder size={15} strokeWidth={1.5} className="shrink-0" /><span className="truncate">{project.label}</span>
+        <Folder size={16} strokeWidth={1.5} className="shrink-0" /><span className="truncate">{project.label}</span>
       </Button>
       <Button variant="ghost" size="icon" aria-label={`在 ${project.label} 新建房间`} title={`在 ${project.label} 新建房间`}
         className={cn(!selected && '[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}
@@ -72,11 +71,11 @@ function WorkspaceNode({ project, rooms, selection, selected, expanded, toggle, 
       {expanded && <>
         {current.length > 0 && <ul>{current.map(row)}</ul>}
         {archived.length > 0 && <details ref={archivedGroup}>
-          <summary className="cursor-pointer rounded-sm px-2 py-1 wb-caption text-t2 hover:bg-hover">已归档 ({archived.length})</summary>
+          <summary className="cursor-pointer rounded-sm px-2 py-1 text-[13px] text-t2 hover:bg-hover">已归档 ({archived.length})</summary>
           <ul>{archived.map(row)}</ul>
         </details>}
-        {rooms.length === 0 && <div className="flex flex-wrap items-center gap-x-1 px-2 wb-caption text-t3">
-          暂无房间<Button variant="ghost" size="sm" disabled={!canCreate} onClick={newRoom}>新建房间</Button>
+        {rooms.length === 0 && <div className="flex flex-wrap items-center gap-x-1 px-2 text-[13px] text-t3">
+          暂无房间<Button variant="ghost" size="sm" className="text-[13px]" disabled={!canCreate} onClick={newRoom}>新建房间</Button>
         </div>}
       </>}
     </div>
@@ -106,9 +105,9 @@ export function Sidebar({ projects, project, selectProject, expanded, toggleProj
   const row = (room: Room) => <RoomRow key={room.id} room={room} selected={selection === room.id} disabled={Boolean(archiving)}
     choose={() => choose('rooms', room.id)} archive={() => onArchive(room)} remove={trigger => onDelete(room, trigger)} />
 
-  return <nav aria-label="工作区与会话" className="flex h-full min-h-0 flex-col gap-2 p-3">
+  return <nav aria-label="工作区与会话" className="flex h-full min-h-0 flex-col gap-2 p-3 text-[14px]">
     <div className="flex min-w-0 items-center gap-1">
-      <h2 className="min-w-0 flex-1 wb-title-sm text-t1">工作区</h2>
+      <h2 className="min-w-0 flex-1 text-[14px] font-semibold text-t1">工作区</h2>
       <Button variant="ghost" size="icon" aria-label="全部折叠" title="全部折叠" onClick={collapseAll}>
         <ChevronsDownUp size={15} strokeWidth={1.5} />
       </Button>
@@ -142,7 +141,7 @@ export function Sidebar({ projects, project, selectProject, expanded, toggleProj
       </ul> : <EmptyState variant="no-rooms" title="暂无工作区" description="选择本机文件夹以创建工作区。"
         action={{ label: '新建工作区', onClick: newWorkspace, disabled: !workspaceReady || picking }} /> : filtered.length ? <ul>
         {filtered.map(item => <li key={item.id}><Button variant="ghost"
-          className={cn(rowStyle, selection === item.id && selectedStyle)}
+          className={cn(rowStyle, 'h-8 text-[14px]', selection === item.id && selectedStyle)}
           title={item.title} aria-current={selection === item.id ? 'page' : undefined}
           onClick={() => choose('history', item.id)}>
           <History size={15} strokeWidth={1.5} /><span className="flex-1 truncate">{item.title}</span>
