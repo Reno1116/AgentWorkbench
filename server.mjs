@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -63,22 +64,27 @@ export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(
       if(req.headers.origin && !allowed.map(h=>'http://'+h).includes(req.headers.origin)) return json(403,{error:'拒绝跨站访问'});
       if(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])) return json(403,{error:'拒绝跨站访问'});
       const oldWorkbench = requestPath === '/workbench' || requestPath.startsWith('/workbench/');
-      if (oldWorkbench || requestPath === '/favicon.ico') {
+      const isIcon = requestPath === '/favicon.ico' || requestPath === '/icon-192.png' || requestPath === '/icon-512.png';
+      if (oldWorkbench) {
         if (!['GET', 'HEAD'].includes(req.method)) {
           res.setHeader('Allow', 'GET, HEAD');
           return json(405, { error: '此路径仅供读取' });
         }
-        if (oldWorkbench) {
-          const target = requestPath.slice('/workbench'.length) || '/';
-          // Keep Location root-relative even when the legacy path starts with extra separators.
-          if (target.startsWith('//') || target.startsWith('/\\')) return json(404, { error: '不存在此页面' });
-          res.writeHead(308, { Location: target + req.url.slice(requestPath.length), 'Cache-Control': 'no-cache' });
-        } else {
-          res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' });
-        }
+        const target = requestPath.slice('/workbench'.length) || '/';
+        // Keep Location root-relative even when the legacy path starts with extra separators.
+        if (target.startsWith('//') || target.startsWith('/\\')) return json(404, { error: '不存在此页面' });
+        res.writeHead(308, { Location: target + req.url.slice(requestPath.length), 'Cache-Control': 'no-cache' });
         return res.end();
       }
-      if (requestPath === '/' || requestPath === '/index.html' || requestPath.startsWith('/assets/')) {
+      if (requestPath === '/favicon.ico' && !existsSync(join(publicRoot, 'workbench', 'favicon.ico'))) {
+        if (!['GET', 'HEAD'].includes(req.method)) {
+          res.setHeader('Allow', 'GET, HEAD');
+          return json(405, { error: '此路径仅供读取' });
+        }
+        res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' });
+        return res.end();
+      }
+      if (requestPath === '/' || requestPath === '/index.html' || requestPath.startsWith('/assets/') || isIcon) {
         return await serveWorkbench(req, res, json, publicRoot, requestPath === '/index.html' ? '/' : requestPath);
       }
       if (req.method !== 'GET') {
