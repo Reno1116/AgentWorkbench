@@ -2,30 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Bootstrap, ChatMessage, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
 import type { ApprovalDecision, ApprovalRecord, ApprovalTier, ChangeDiff, ChangeRecord, Member, MessageRead, PendingAction, RelayState, SendMessageReceipt } from './types'
 import type { FileMeta, FileOpenMode, FileTarget, GalaxCapabilities, GalaxQuota, GalaxSendOptions } from './types'
-import type { MemberProtocol, MemberTemplate, MemberTombstone, SettingsFields } from './types'
+import type { MemberProtocol, MemberTemplate, MemberTombstone, MessageAttachment, SettingsFields } from './types'
 
 type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
   templates?: (Omit<NonNullable<Bootstrap['templates']>[number], 'label'> & { title?: string; label?: string })[]
 }
 
 export const control = '/api/control'
+export { galaxArtifactUrl } from './lib/galax-api'
 const galax = control + '/galax'
-
-export function getGalaxCapabilities(signal?: AbortSignal) {
-  return request<GalaxCapabilities>(galax + '/capabilities', { signal })
-}
-
-export function getGalaxQuota(refresh = false, signal?: AbortSignal) {
-  return request<GalaxQuota>(galax + '/quota' + (refresh ? '?refresh=1' : ''), { signal })
-}
-
-export function galaxArtifactUrl(jobId: string, filename: string, download = false) {
-  return galax + '/artifacts/' + encodeURIComponent(jobId) + '/' + encodeURIComponent(filename) + (download ? '?download=1' : '')
-}
-
-export function revealGalaxArtifact(token: string, jobId: string, filename?: string) {
-  return mutation<{ ok: true }>(galax + '/artifacts/' + encodeURIComponent(jobId) + '/reveal', token, { filename })
-}
+export const getGalaxCapabilities = (signal?: AbortSignal) => request<GalaxCapabilities>(galax + '/capabilities', { signal })
+export const getGalaxQuota = (refresh = false, signal?: AbortSignal) => request<GalaxQuota>(galax + '/quota' + (refresh ? '?refresh=1' : ''), { signal })
+export const revealGalaxArtifact = (token: string, jobId: string, filename?: string) =>
+  mutation<{ ok: true }>(galax + '/artifacts/' + encodeURIComponent(jobId) + '/reveal', token, { filename })
 export type Connection = 'connecting' | 'online' | 'reconnecting' | 'offline'
 
 export class ApiError extends Error {
@@ -65,6 +54,13 @@ export function controlRelay(roomId: string, token: string, action: 'continue' |
 
 export function sendRoomMessage(roomId: string, token: string, body: GalaxSendOptions & { text: string; replyTo?: string }) {
   return mutation<SendMessageReceipt>(`${control}/rooms/${roomId}/messages`, token, body)
+}
+
+export function uploadRoomImage(roomId: string, token: string, file: File) {
+  return request<MessageAttachment & { roomId: string }>(`${control}/rooms/${roomId}/uploads`, {
+    method: 'POST', body: file,
+    headers: { 'X-Control-Token': token, 'Content-Type': file.type, 'X-Filename': encodeURIComponent(file.name) },
+  })
 }
 
 export function decideAction(roomId: string, actionId: string, token: string, decision: 'accept' | 'reject') {

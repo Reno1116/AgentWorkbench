@@ -12,16 +12,15 @@ import { Button } from './components/ui/button'
 import { DrawerHost } from './components/shell/DrawerHost'
 import { FilePanel } from './components/shell/FilePanel'
 import { FileInteractionContext } from './components/Markdown'
-import type { GalaxSendOptions, GalaxUpgrade } from './types'
 import { GalaxControlContext } from './components/room/GalaxArtifactCard'
 import { FileContextMenu, type FileMenuAction, type FileMenuRequest } from './components/room/FileContextMenu'
 import { fileName } from './lib/fileRefs'
-import type { FileTarget } from './types'
+import { buildGalaxUpgradePayload } from './lib/galax-api'
 import { Drawer } from './components/ui/drawer'
 import { EmptyState } from './components/ui/empty-state'
 import { formatDate } from './lib/format'
 import { normalizeSnippet } from './lib/message-menu'
-import { type ChangeRecord, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type RoomSwitches, type SettingsFields } from './types'
+import { type ChangeRecord, type FileTarget, type GalaxSendOptions, type GalaxUpgrade, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type RoomSwitches, type SettingsFields } from './types'
 
 type Route = { kind: 'rooms' | 'history'; id?: string }
 type FileDrawer = FileTarget & { kind: 'file'; previous: DrawerView | null }
@@ -447,37 +446,37 @@ export default function App() {
   }
 
   async function send(options?: GalaxSendOptions) {
-    if (!room || room.archived || !boot || !text.trim() || roomPending) return
+    if (!room || room.archived || !boot || !text.trim() || roomPending) return false
     const sent = text
     setMessageError(undefined)
     setSendingId(room.id)
     try {
       // Legacy rooms reject guest mentions until a relay option upgrades the room schema.
-      if (room.schema !== 2 && Array.from(sent.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match => match[1])
+      if (room.schema !== 2 && Array.from(sent.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match =>
+        match[1] === 'codex' && !allMembers.some(member => member.id === 'codex') ? 'codex-me' : match[1])
         .some(id => allMembers.some(member => member.id === id && member.available) && !room.memberIds.includes(id))) {
         await patchRoomSwitches(room, boot.token, { autoStart: room.autoStart ?? false })
       }
       const receipt = await sendRoomMessage(room.id, boot.token, { text: sent, replyTo: reply?.id, ...options })
+      if (options?.attachments?.length && receipt.route === 'interject' && (receipt.outcome === 'rejected' || receipt.outcome === 'uncertain')) {
+        setMessageError({ roomId: room.id, text: receipt.message })
+        return false
+      }
       setText(current => current === sent ? '' : current)
       setReply(current => current?.id === reply?.id ? undefined : current)
       if (receipt.route === 'interject' && (receipt.outcome === 'rejected' || receipt.outcome === 'uncertain')) {
         setMessageError({ roomId: room.id, text: receipt.message })
       }
+      return true
     } catch (error) {
       setMessageError({ roomId: room.id, text: error instanceof Error ? error.message : '消息未发送' })
+      return false
     } finally { setSendingId(current => current === room.id ? '' : current) }
   }
 
   const upgradeGalax: GalaxUpgrade = async (result, resolution) => {
-    if (!boot || !room || room.archived || roomPending || !result.remoteJobId || result.modality !== 'video') {
-      throw new Error('当前无法提交升级')
-    }
-    const modelKey = result.modelKey === undefined ? result.model : result.modelKey
-    const receipt = await sendRoomMessage(room.id, boot.token, {
-      text: `将视频草稿升级为 ${resolution}`, mentions: ['galax'],
-      galax: { modality: 'video', mode: 'upgrade', draftJobId: result.remoteJobId, resolution,
-        model: modelKey && /^[a-z0-9._-]{1,64}$/i.test(modelKey) ? modelKey : undefined },
-    })
+    if (!boot || !room || room.archived || roomPending || !result.remoteJobId || result.modality !== 'video') throw new Error('当前无法提交升级')
+    const receipt = await sendRoomMessage(room.id, boot.token, buildGalaxUpgradePayload(result, resolution))
     if (receipt.route === 'interject' || !receipt.routed.includes('galax')) throw new Error('Galax 暂未接单')
   }
 
@@ -593,7 +592,7 @@ export default function App() {
             </section>}
             {todo && <TodoBar {...todo} revertibleChange={revertibleChange}
               changesOpen={inspectorPanel === 'changes'} onChanges={() => setDrawer('changes')} />}
-            {!room.archived && <Composer room={room}
+            {!room.archived && <Composer room={room} token={boot.token}
               onUpdatePermissions={async patch => {
                 setMessageError(undefined)
                 try {
@@ -606,7 +605,7 @@ export default function App() {
               key={room.id} text={text} setText={setText} members={members} allMembers={allMembers}
               recipient={running ? memberLabel(room.chair) : defaultRecipient}
               running={running} runningMembers={runningMembers} reply={reply}
-              clearReply={() => setReply(undefined)} send={options => void send(options)} error={feedback} sending={sendingId === room.id} blocked={roomPending} focusSignal={focusSignal} />}
+              clearReply={() => setReply(undefined)} send={send} error={feedback} sending={sendingId === room.id} blocked={roomPending} focusSignal={focusSignal} />}
           </> : bootError && !boot ? <EmptyState variant="error" className="flex-1" description={bootError}
             action={{ label: '重试', onClick: () => void refresh() }} />
             : route.id ? current.error ? <EmptyState variant="error" className="flex-1" description={current.error}

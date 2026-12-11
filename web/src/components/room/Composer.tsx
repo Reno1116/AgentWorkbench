@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Shield, ShieldAlert } from 'lucide-react'
+import { Check, ChevronDown, ImagePlus, LoaderCircle, Shield, ShieldAlert } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { GalaxTray, useGalaxTray } from './GalaxTray'
 import { Switch } from '../ui/switch'
@@ -8,24 +8,27 @@ import { AccountBadge, Avatar, memberName, statusText } from '../Identity'
 import { Icon } from '../Icon'
 import { Button } from '../ui/button'
 import { formatCount } from '../../lib/format'
+import { uploadRoomImage } from '../../api'
 import type { ApprovalTier, GalaxSendOptions, Member, Room } from '../../types'
 
 export type Quote = { id: string; text: string }
 
 type Entry = { id: string; label: string; member?: Member; guest?: boolean }
 type PermissionPatch = Pick<Room, 'allowMemberWrite' | 'approvalTier' | 'discussion'>
+type ImageDraft = { file: File; preview: string; status: 'uploading' | 'ready' | 'error'; id?: string }
+const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 const APPROVAL_OPTIONS: { value: ApprovalTier; label: string; description: string; icon: typeof Shield }[] = [
   { value: 'auto', label: '自动批准', description: '安全操作自动放行，高风险写入或命令弹窗确认。', icon: Shield },
   { value: 'full', label: '完整权限', description: '自动批准所有工作区操作，仅保留硬安全红线。', icon: ShieldAlert },
 ]
 
-export function Composer({ text, setText, members, allMembers, recipient, running, runningMembers, reply, clearReply, send, error, sending, blocked, focusSignal, room, onUpdatePermissions }: {
+export function Composer({ text, setText, members, allMembers, recipient, running, runningMembers, reply, clearReply, send, error, sending, blocked, focusSignal, room, token, onUpdatePermissions }: {
   text: string; setText: (text: string) => void; members: Member[]; allMembers: Member[]; recipient: string; running: boolean
   runningMembers: Member[]
-  room: Room; onUpdatePermissions: (patch: PermissionPatch) => Promise<void>
+  room: Room; token: string; onUpdatePermissions: (patch: PermissionPatch) => Promise<void>
   reply?: Quote; clearReply: () => void
-  send: (options?: GalaxSendOptions) => void; error: string; sending: boolean; blocked: boolean; focusSignal: number
+  send: (options?: GalaxSendOptions) => Promise<boolean>; error: string; sending: boolean; blocked: boolean; focusSignal: number
 }) {
   const [pendingPermissions, setPendingPermissions] = useState<PermissionPatch>()
   const approvalTier = pendingPermissions?.approvalTier ?? room.approvalTier ?? 'auto'
@@ -41,22 +44,78 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   }
 
   const area = useRef<HTMLTextAreaElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const drafts = useRef<ImageDraft[]>([])
+  const [images, setImages] = useState<ImageDraft[]>([])
+  const [imageError, setImageError] = useState('')
+  const submitting = useRef(false)
+  useEffect(() => () => {
+    for (const image of drafts.current) URL.revokeObjectURL(image.preview)
+    drafts.current = []
+  }, [])
+
+  function updateImages(next: ImageDraft[]) {
+    drafts.current = next
+    setImages(next)
+  }
+
+  async function upload(draft: ImageDraft) {
+    const update = (status: ImageDraft['status'], id?: string) => {
+      if (drafts.current.some(image => image.preview === draft.preview)) {
+        updateImages(drafts.current.map(image => image.preview === draft.preview ? { ...image, status, id } : image))
+      }
+    }
+    update('uploading')
+    try {
+      const result = await uploadRoomImage(room.id, token, draft.file)
+      update('ready', result.id)
+    } catch { update('error') }
+  }
+
+  function addFiles(files: File[]) {
+    if (!files.length || sending || blocked || submitting.current) return
+    if (files.some(file => !imageTypes.includes(file.type))) return setImageError('请选择 PNG、JPEG、WebP 或 GIF 图片')
+    if (files.some(file => file.size > 20 * 1024 * 1024)) return setImageError('单张图片最多 20 MB')
+    if (drafts.current.length + files.length > 4) return setImageError('每条消息最多添加 4 张图片')
+    setImageError('')
+    const next = files.map(file => ({ file, preview: URL.createObjectURL(file), status: 'uploading' as const }))
+    updateImages([...drafts.current, ...next])
+    for (const draft of next) void upload(draft)
+  }
+
+  function removeImage(draft: ImageDraft) {
+    URL.revokeObjectURL(draft.preview)
+    updateImages(drafts.current.filter(image => image.preview !== draft.preview))
+    setImageError('')
+  }
   const menu = useRef<HTMLUListElement>(null)
   const listId = useId()
   const recipientId = useId()
-  const sendLocked = blocked || sending || Boolean(pendingPermissions)
-  const mentions = new Set(Array.from(text.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match => match[1]))
+  const sendLocked = blocked || sending || Boolean(pendingPermissions) || images.some(image => image.status !== 'ready')
+  const mentions = new Set(Array.from(text.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match =>
+    match[1] === 'codex' && !allMembers.some(member => member.id === 'codex') ? 'codex-me' : match[1]))
   const [tray, setTray, capabilities, catalogFailed] = useGalaxTray()
   const otherMentions = [...mentions].filter(id => id !== 'galax' && (id === 'all' ||
     members.some(member => member.id === id) || allMembers.some(member => member.id === id)))
   const defaultGalax = tray.enabled && !otherMentions.length
-  function sendCurrent() {
-    if (otherMentions.length && mentions.has('galax')) return send({ mentions: otherMentions })
-    if (defaultGalax || (!otherMentions.length && mentions.has('galax'))) {
+  async function sendCurrent() {
+    if (submitting.current || drafts.current.some(image => !image.id)) return
+    const submitted = drafts.current
+    const options: GalaxSendOptions = submitted.length ? { attachments: submitted.map(image => image.id!) } : {}
+    if (otherMentions.length && mentions.has('galax')) options.mentions = otherMentions
+    else if (defaultGalax || (!otherMentions.length && mentions.has('galax'))) {
       const model = tray.model ?? capabilities?.tabs.find(tab => tab.key === tray.modality)?.defaultModel ?? undefined
-      return send({ mentions: ['galax'], galax: { modality: tray.modality, mode: tray.mode, model } })
+      options.mentions = ['galax']
+      options.galax = { modality: tray.modality, mode: tray.mode, model }
     }
-    send()
+    submitting.current = true
+    try {
+      if (await send(options) && submitted.length && drafts.current === submitted) {
+        for (const image of submitted) URL.revokeObjectURL(image.preview)
+        updateImages([])
+        setImageError('')
+      }
+    } finally { submitting.current = false }
   }
   const interjectHits = new Set(runningMembers.filter(member => mentions.has(member.id)).map(member => member.id))
   const runningLabel = runningMembers.map(member => `@${member.id}`).join('、')
@@ -177,7 +236,13 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
 
   return <div className="composer-dock"><div className="reading-width">
     {error && <p className="inline-error composer-error" role="alert">{error}</p>}
-    <form className="composer" data-mode={interjectHits.size ? 'interject' : running ? 'side' : 'compose'} onSubmit={submit}>
+    <form className="composer" data-mode={interjectHits.size ? 'interject' : running ? 'side' : 'compose'} onSubmit={submit}
+      onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
+      onDrop={event => {
+        if (!event.dataTransfer.files.length) return
+        event.preventDefault()
+        addFiles(Array.from(event.dataTransfer.files))
+      }}>
       <div id={recipientId} className="composer-recipient">
         <span className="min-w-0 truncate" title={defaultGalax ? 'galax' : recipient}>默认收件人 <strong>{defaultGalax ? 'galax' : recipient}</strong></span>
         {runningLabel && <span className="min-w-0 truncate text-t2" title={runningLabel}>{runningLabel} 运行中</span>}
@@ -186,7 +251,13 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
       {reply && <div className="composer-quote"><Icon name="reply" size={15} /><span>{reply.text}</span>
         <button className="icon-button" type="button" onClick={clearReply} aria-label="取消引用"><Icon name="close" size={15} /></button>
       </div>}
-      <textarea ref={area} value={text} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} onChange={event => {
+      <textarea ref={area} value={text} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+        onPaste={event => {
+          const files = Array.from(event.clipboardData.files)
+          if (!files.length) return
+          event.preventDefault()
+          addFiles(files)
+        }} onChange={event => {
         setText(event.target.value)
         setCursor(event.target.selectionStart)
         setActiveIndex(0)
@@ -195,7 +266,29 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
         aria-autocomplete="list" aria-controls={open ? listId : undefined}
         aria-activedescendant={open && options.length ? `${listId}-${active}` : undefined}
         aria-describedby={recipientId} placeholder={defaultGalax ? `描述画面，直接发给 galax（${tray.mode === 'draft' ? '抽卡' : '升级'}）` : running ? '写消息；默认发给总控，@ 成员点名或纠偏' : '写消息，或用 @ 点名'} rows={1} />
+      {!!images.length && <div className="flex flex-wrap gap-2 px-2 py-1" aria-label="图片附件">
+        {images.map(image => <div key={image.preview} className="relative h-16 w-16" title={image.file.name}>
+          <img src={image.preview} alt={image.file.name} className="h-full w-full rounded object-cover" />
+          {image.status === 'uploading' && <span className="absolute inset-0 grid place-items-center rounded bg-black/50 text-white" role="status" aria-label="上传中">
+            <LoaderCircle size={18} className="animate-spin" />
+          </span>}
+          {image.status === 'error' && <Button type="button" variant="ghost" size="sm" className="absolute inset-x-0 bottom-0 h-5 rounded bg-black/70 px-1 text-xs text-white hover:bg-black/80"
+            disabled={sending || blocked} onClick={() => void upload(image)}>重试</Button>}
+          <Button type="button" variant="ghost" size="icon" className="absolute right-0 top-0 size-5 rounded bg-black/70 text-white hover:bg-black/80" disabled={sending}
+            aria-label={`移除 ${image.file.name}`} onClick={() => removeImage(image)}>×</Button>
+        </div>)}
+      </div>}
+      {(imageError || images.some(image => image.status === 'error')) && <p className="px-2 wb-caption text-t2" role="status">
+        {imageError || '图片暂未上传，请重试或移除后再发送'}
+      </p>}
       <div className="composer-actions" style={{ flexWrap: 'wrap' }}>
+        <input ref={fileInput} type="file" hidden multiple accept={imageTypes.join(',')} onChange={event => {
+          addFiles(Array.from(event.currentTarget.files ?? []))
+          event.currentTarget.value = ''
+        }} />
+        <Button type="button" variant="ghost" size="sm" className="mention-trigger" disabled={sending || blocked} onClick={() => fileInput.current?.click()}>
+          <ImagePlus size={15} aria-hidden="true" />图片
+        </Button>
         <GalaxTray value={tray} onChange={setTray} capabilities={capabilities} failed={catalogFailed} />
         <button type="button" className="quiet-button mention-trigger" onMouseDown={event => event.preventDefault()} onClick={insertMention} aria-expanded={open} aria-controls={open ? listId : undefined}><span aria-hidden="true">@</span>点名</button>
         <span className="composer-keys"><kbd>Enter</kbd> 发送 <kbd>Shift + Enter</kbd> 换行</span>
@@ -257,6 +350,7 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
               {option.guest && <span className="guest-badge">客串</span>}
             </span>
             <span className="chat-mention-option-description">@{option.id}{option.member?.available === false && ` · ${statusText[option.member.status]}`}</span>
+            {!!images.length && option.member?.supportsVision === false && <span className="wb-caption text-t2">看不到图，仅文本</span>}
           </li>)}
         </ul>
         {!options.length && <p className="chat-mention-empty">没有匹配的成员</p>}

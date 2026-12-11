@@ -9,7 +9,7 @@ import { MessageActions } from './MessageActions'
 import { GalaxArtifactCard } from './GalaxArtifactCard'
 import type { MessageMenuRequest } from './MessageContextMenu'
 
-export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId' | 'galax'> & {
+export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId' | 'galax' | 'attachments'> & {
   at: string | null; kind?: string; from?: string; to?: string; member?: Member
   round?: number; timeLabel?: string; vendor?: string; roomRole?: string
   authorLabel?: string; memberRemoved?: boolean
@@ -153,6 +153,11 @@ export function MessageRow({ message, quoted, roster, directory, tombstones, his
             <Markdown text={message.text} />
             {message.galax && message.galax.artifacts.length > 0 && <GalaxArtifactCard result={message.galax} onUpgrade={onUpgrade} />}
           </div>}
+        {!!message.attachments?.length && <div className="mt-2 grid w-fit grid-cols-2 gap-2">
+          {message.attachments.map(image => <a key={image.id} href={image.url} target="_blank" rel="noopener" title={image.filename}>
+            <img src={image.url} alt={image.filename} loading="lazy" className="aspect-square w-24 max-w-full rounded object-cover sm:w-32" />
+          </a>)}
+        </div>}
         {foldable && <button type="button" className="quiet-button message-expand"
           aria-controls={replyId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? '收起' : '展开全文'}

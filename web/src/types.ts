@@ -4,6 +4,7 @@ export type MemberTemplate = { id: string; name: string; protocol: MemberProtoco
 export type MemberTombstone = { label: string; vendor: string; removedAt: string }
 
 export type Member = {
+  supportsVision?: boolean
   id: string
   origin?: 'builtin' | 'custom'
   kind?: 'api' | 'cli'
@@ -118,7 +119,8 @@ export type GalaxOptions = {
   modality: 'image' | 'video'; mode: 'draft' | 'upgrade'; model?: string
   draftJobId?: string; resolution?: '1080p' | '4K'
 }
-export type GalaxSendOptions = { mentions?: string[]; galax?: GalaxOptions }
+export type MessageAttachment = { id: string; filename: string; mime: string; bytes: number; url: string }
+export type GalaxSendOptions = { mentions?: string[]; galax?: GalaxOptions; attachments?: string[] }
 export type GalaxUpgrade = (result: GalaxResult, resolution: NonNullable<GalaxOptions['resolution']>) => Promise<void>
 export type GalaxCapabilities = {
   ok: boolean; artCliVersion: string | null; cachedAt: string; degraded: boolean
@@ -148,6 +150,7 @@ export type GalaxQuota =
   }
 
 export type ChatMessage = {
+  attachments?: MessageAttachment[]
   galax?: GalaxResult
   id: string
   seq: number
