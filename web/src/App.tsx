@@ -13,6 +13,7 @@ import { DrawerHost } from './components/shell/DrawerHost'
 import { Drawer } from './components/ui/drawer'
 import { EmptyState } from './components/ui/empty-state'
 import { formatDate } from './lib/format'
+import { normalizeSnippet } from './lib/message-menu'
 import { type ChangeRecord, type HistoryRecord, type HistorySummary, type Member, type Room, type RoomFormFields, type RoomSwitches, type Settings, type SettingsFields } from './types'
 
 type Route = { kind: 'rooms' | 'history'; id?: string }
@@ -365,8 +366,8 @@ export default function App() {
     catch (error) { setMessageError({ roomId: room.id, text: error instanceof Error ? error.message : '停止失败' }) }
   }
 
-  function quote(message: Quote, memberId?: string) {
-    setReply(message)
+  function quote(message: Quote, memberId?: string, snippet?: string) {
+    setReply({ id: message.id, text: snippet === undefined ? message.text : normalizeSnippet(snippet) })
     if (memberId) setText(`@${memberId} `)
     setFocusSignal(value => value + 1)
   }
@@ -439,7 +440,7 @@ export default function App() {
                 current.updateRoom(next)
               }} />
             <RoomMessages key={room.id} messages={current.data.messages} members={members} allMembers={allMembers} chair={room.chair} seats={room.roster}
-              onQuote={room.archived ? undefined : quote}
+              onQuote={room.archived ? undefined : (message, snippet) => quote(message, undefined, snippet)}
               onForward={room.archived ? undefined : (id, message) => quote(message, id)}>
               <div className="system-line room-date"><span>{formatDate(room.createdAt)} · 房间已创建</span></div>
               {!current.data.messages.length && <EmptyState variant="no-messages" description={room.archived ? '这个归档房间没有保存的消息。' : undefined} />}

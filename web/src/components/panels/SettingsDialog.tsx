@@ -10,11 +10,17 @@ import { Button } from '../ui/button'
 import { Card } from '../ui/card'
 import { Dialog } from '../ui/dialog'
 import { Input } from '../ui/input'
+import { Segmented } from '../ui/segmented'
 import { ModelField } from './ModelField'
 import { AppearanceSettingsCard } from '../../theme/AppearanceSettingsCard'
 
 const defaultOverride = { model: '', effort: '' }
 type Feedback = { success: boolean; text: string }
+type SettingsTab = 'workbench' | 'personalization'
+const settingsTabs: readonly { value: SettingsTab; label: string }[] = [
+  { value: 'workbench', label: '工作台设置' },
+  { value: 'personalization', label: '个性化设置' },
+]
 const avatarTypes = ['image/png', 'image/jpeg', 'image/webp']
 
 async function decodeAvatar(file: File) {
@@ -271,6 +277,7 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
   members: Member[]; settings: Settings; providers?: Partial<Record<ProviderId, ProviderInfo>>; token: string; refresh: () => Promise<void>
   save: (value: SettingsFields) => Promise<void>; close: () => void
 }) {
+  const [tab, setTab] = useState<SettingsTab>('workbench')
   const [roster, setRoster] = useState<RoomRoster>({ memberIds: settings.defaultMemberIds, chair: settings.defaultChair })
   const [overrides, setOverrides] = useState(settings.memberOverrides)
   const [switches, setSwitches] = useState({ autoStart: settings.autoStart ?? false, onlyChairReads: settings.onlyChairReads ?? false })
@@ -370,9 +377,12 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
         <h2 className="wb-title-lg">工作台设置</h2>
         <Button variant="ghost" size="icon" aria-label="关闭设置" onClick={dismiss} disabled={pending}><X size={15} strokeWidth={1.5} /></Button>
       </div>
+      <div className="shrink-0 border-b border-line px-4 py-2">
+        <Segmented label="设置页签" value={tab} options={settingsTabs} onChange={setTab} disabled={pending} />
+      </div>
       <div className="min-h-0 space-y-3 overflow-auto overscroll-contain p-4">
         <form className="grid gap-3" id="workbench-settings-form" onSubmit={submit}>
-          <Card className="grid gap-2" aria-labelledby="member-profiles-heading">
+          {tab === 'personalization' && <Card className="grid gap-2" aria-labelledby="member-profiles-heading">
             <h3 className="wb-title-md" id="member-profiles-heading">成员头像与名称</h3>
             <p className="wb-caption text-t2">仅改显示名，不影响 @id 点名</p>
             <div className="divide-y divide-line">
@@ -410,8 +420,8 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
                 </div>
               })}
             </div>
-          </Card>
-          <Card className="grid gap-2" aria-labelledby="room-defaults-heading">
+          </Card>}
+          {tab === 'workbench' && <Card className="grid gap-2" aria-labelledby="room-defaults-heading">
             <h3 className="wb-title-md" id="room-defaults-heading">新建房间默认配置</h3>
             <RosterFields members={members} roster={roster} disabled={pending} label="默认同台成员" chairLabel="默认总控" change={value => { setRoster(value); setFeedback(undefined) }} />
               <RelaySwitches value={switches} disabled={pending} prefix="默认"
@@ -420,10 +430,10 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
                 <Input type="number" min={0} max={Number.MAX_SAFE_INTEGER} step={1} required value={dailyBudget} disabled={pending}
                   onChange={event => { setDailyBudget(event.target.value); setFeedback(undefined) }} />
               </label></div>
-          </Card>
+          </Card>}
         </form>
-        <AppearanceSettingsCard />
-        <Card className="grid gap-3" aria-labelledby="adapter-settings-heading">
+        {tab === 'personalization' && <AppearanceSettingsCard />}
+        {tab === 'workbench' && <Card className="grid gap-3" aria-labelledby="adapter-settings-heading">
           <div className="flex items-center justify-between gap-2">
             <h3 className="wb-title-md" id="adapter-settings-heading">模型与推理强度</h3>
             <Button type="button" size="sm" disabled={pending || !refreshable.length || Boolean(refreshingIds.length)}
@@ -448,7 +458,7 @@ export function SettingsDialog({ members, settings, providers, token, refresh, s
                 change={value => updateOverride(member.id, value)} disabled={pending} />)}
             </div>
           </section>)}
-        </Card>
+        </Card>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-2">
         {feedback && <p className={feedback.success ? 'wb-caption text-ok' : 'wb-caption text-danger'} role={feedback.success ? 'status' : 'alert'}>{feedback.text}</p>}

@@ -1,9 +1,10 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChatMessage, HistoryRecord, Member, Room } from '../../types'
 import { collapseDispatchLines } from '../../lib/message-filter'
 import { Icon } from '../Icon'
 import { Button } from '../ui/button'
 import { MessageRow, type DisplayMessage, type MessageHandlers } from './MessageRow'
+import { MessageContextMenu, type MessageMenuRequest } from './MessageContextMenu'
 
 function MessageList({ messages, children, history = false, roster, directory, onForward, onQuote }: MessageHandlers & {
   messages: DisplayMessage[]; children?: ReactNode; history?: boolean; roster: Member[]; directory: Map<string, Member>
@@ -12,8 +13,30 @@ function MessageList({ messages, children, history = false, roster, directory, o
   const inner = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   const [nearBottom, setNearBottom] = useState(true)
+  const [menu, setMenu] = useState<MessageMenuRequest>()
+  const [copyFeedback, setCopyFeedback] = useState('')
+  const closeMenu = useCallback(() => setMenu(undefined), [])
   const byId = useMemo(() => new Map(messages.map(message => [message.id, message])), [messages])
   const visibleMessages = useMemo(() => collapseDispatchLines(messages), [messages])
+
+  function openMenu(request: MessageMenuRequest) {
+    if (menu) {
+      menu.row.focus({ preventScroll: true })
+      closeMenu()
+      return
+    }
+    setMenu(request)
+  }
+
+  async function copy(text: string) {
+    setCopyFeedback('')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopyFeedback('已复制')
+    } catch {
+      setCopyFeedback('复制失败')
+    }
+  }
 
   function scrollToLatest() {
     const view = list.current
@@ -48,11 +71,16 @@ function MessageList({ messages, children, history = false, roster, directory, o
             {startsRound && <div className="system-line message-round" role="heading" aria-level={3}><span>第 {round} 轮</span></div>}
             <MessageRow message={message} roster={roster} directory={directory} history={history}
               quoted={message.role === 'user' && message.replyTo ? byId.get(message.replyTo) : undefined}
-              onQuote={onQuote} onForward={onForward} />
+              onQuote={history ? undefined : onQuote} onForward={history ? undefined : onForward}
+              onOpenMenu={history ? undefined : openMenu} />
           </Fragment>
         })}
       </div>
     </div>
+    {!history && <>
+      <span className="sr-only" role="status">{copyFeedback}</span>
+      {menu && <MessageContextMenu request={menu} onQuote={onQuote} onClose={closeMenu} onCopy={text => void copy(text)} />}
+    </>}
     {!history && !nearBottom && <Button className="latest-button" onClick={scrollToLatest}><Icon name="chevron" size={15} />回到最新</Button>}
   </div>
 }

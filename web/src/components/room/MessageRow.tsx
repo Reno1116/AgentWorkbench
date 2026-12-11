@@ -1,9 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ChatMessage, Member, MessageRead } from '../../types'
 import { formatCount, formatTime } from '../../lib/format'
 import { AccountBadge, Avatar, DegradedBadge, memberName } from '../Identity'
 import { Markdown } from '../Markdown'
 import { Icon } from '../Icon'
+import { MessageActions } from './MessageActions'
+import type { MessageMenuRequest } from './MessageContextMenu'
 
 export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId'> & {
   at: string | null; kind?: string; from?: string; to?: string; member?: Member
@@ -11,7 +13,7 @@ export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo
 }
 
 export type MessageHandlers = {
-  onQuote?: (message: DisplayMessage) => void
+  onQuote?: (message: DisplayMessage, snippet?: string) => void
   onForward?: (memberId: string, message: DisplayMessage) => void
 }
 
@@ -76,50 +78,54 @@ function Receipts({ reads, directory }: { reads: MessageRead[]; directory: Map<s
   </div>
 }
 
-function CopyMessage({ text }: { text: string }) {
-  const [feedback, setFeedback] = useState<{ label: string }>()
-
-  useEffect(() => {
-    if (!feedback) return
-    const timer = window.setTimeout(() => setFeedback(undefined), 1500)
-    return () => window.clearTimeout(timer)
-  }, [feedback])
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text)
-      setFeedback({ label: '已复制' })
-    } catch {
-      setFeedback({ label: '复制失败' })
-    }
-  }
-
-  return <button type="button" className="quiet-button" onClick={() => void copy()}>
-    <Icon name="copy" size={14} /><span aria-live="polite">{feedback?.label ?? '复制'}</span>
-  </button>
-}
-
-export function MessageRow({ message, quoted, roster, directory, history, onForward, onQuote }: MessageHandlers & {
+export function MessageRow({ message, quoted, roster, directory, history, onForward, onQuote, onOpenMenu }: MessageHandlers & {
   message: DisplayMessage; quoted?: DisplayMessage; roster: Member[]; directory: Map<string, Member>; history: boolean
+  onOpenMenu?: (request: MessageMenuRequest) => void
 }) {
   const stamp = formatTime(message.at)
   const timestamp = stamp ? <time dateTime={message.at ?? undefined}>{stamp}</time>
     : history && message.timeLabel && <span className="message-time-label">{message.timeLabel}</span>
   const [expanded, setExpanded] = useState(false)
   const replyId = useId()
-  if (message.role === 'system') return <div className="system-line">
+  function openMenu(event: MouseEvent<HTMLElement>) {
+    if (!onOpenMenu || !(event.target instanceof Element)) return
+    if (event.target.closest('input, textarea, [contenteditable]')) return
+
+    const selection = window.getSelection()
+    const rawSelection = selection?.toString() ?? ''
+    const selectedText = rawSelection.trim() ? rawSelection : ''
+    if (!selectedText && event.target.closest('a[href]')) return
+
+    const ancestor = selection?.rangeCount ? selection.getRangeAt(0).commonAncestorContainer : null
+    const anchor = ancestor instanceof Element ? ancestor : ancestor?.parentElement
+    const row = event.currentTarget
+    event.preventDefault()
+    onOpenMenu({
+      target: message, row, x: event.clientX, y: event.clientY, selectedText,
+      selectionInMessage: selection?.rangeCount === 1 && anchor?.closest('[data-message-id]') === row,
+    })
+  }
+
+  const menuProps = {
+    'data-message-id': message.id,
+    tabIndex: onOpenMenu ? -1 : undefined,
+    onContextMenu: onOpenMenu ? openMenu : undefined,
+  }
+
+  if (message.role === 'system') return <div className="system-line" {...menuProps}>
     <span>{message.text}{timestamp}</span>
   </div>
 
   const suggestionIds = message.role === 'member' && onForward
     ? new Set(Array.from(message.text.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([a-z0-9-]+)/gi), match => match[1])) : new Set<string>()
   const suggestions = roster.filter(member => member.available && member.id !== message.member?.id && suggestionIds.has(member.id))
+  const actions = { message, suggestions, onQuote, onForward }
   const destination = message.routed?.map(id => memberName(directory.get(id), id)).join('、')
   const foldable = history && message.role === 'member' &&
     (message.text.length > 4000 || message.text.split(/\r\n?|\n/, 41).length > 40)
   const collapsed = foldable && !expanded
 
-  return <article className={`message message-${message.role}`} data-vendor={message.member?.vendor ?? message.vendor}>
+  return <article {...menuProps} className={`message message-${message.role}`} data-vendor={message.member?.vendor ?? message.vendor}>
     {message.role === 'member' && <Avatar id={message.member?.id ?? message.memberId} accountKind={message.member?.accountKind} vendor={message.member?.vendor} src={message.member?.avatar} />}
     <div className="message-content">
       <div className="message-byline">
@@ -130,11 +136,7 @@ export function MessageRow({ message, quoted, roster, directory, history, onForw
         {message.guest && <span className="guest-badge">客串</span>}
         {message.to && <span className="message-to">→ {message.to}</span>}
         {timestamp}
-        <div className="message-actions">
-          <CopyMessage text={message.text} />
-          {message.role === 'member' && onQuote && <button className="quiet-button" onClick={() => onQuote(message)}><Icon name="reply" size={15} />引用</button>}
-          {suggestions.map(member => <button className="quiet-button" key={member.id} onClick={() => onForward?.(member.id, message)}>转派给 {memberName(member)}<AccountBadge kind={member.accountKind} /></button>)}
-        </div>
+        <MessageActions variant="byline" {...actions} />
       </div>
       <div className="message-body">
         {quoted && <div className="message-reference"><Icon name="reply" size={15} /><span>{quoted.text}</span></div>}
@@ -150,6 +152,7 @@ export function MessageRow({ message, quoted, roster, directory, history, onForw
       </div>
       {destination && <div className="message-destination">派给 {destination}</div>}
       {message.partial && <div className="message-destination">部分回复</div>}
+      {message.role === 'member' && <MessageActions variant="footer" {...actions} />}
     </div>
   </article>
 }
