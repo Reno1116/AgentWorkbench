@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Bootstrap, ChatMessage, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
 import type { ApprovalDecision, ApprovalRecord, ApprovalTier, ChangeDiff, ChangeRecord, Member, MessageRead, PendingAction, RelayState, SendMessageReceipt } from './types'
+import type { FileMeta, FileOpenMode, FileTarget } from './types'
 
 type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
   templates?: (Omit<NonNullable<Bootstrap['templates']>[number], 'label'> & { title?: string; label?: string })[]
@@ -348,4 +349,14 @@ export function useRoom(id: string | undefined, token: string | undefined, updat
   const deleted = deletedId !== undefined && deletedId === id
   const approvals = approvalState?.id === id ? approvalState : undefined
   return { data: !deleted && data?.room.id === id ? data : undefined, error: failure?.id === id ? failure?.message : undefined, connection, reload, updateRoom, deleted, approvals, refreshApprovals, receiveApproval }
+}
+
+export function getFileMeta(token: string, { rootKind, rootId, path }: FileTarget, signal?: AbortSignal) {
+  return request<FileMeta>(`${control}/file/meta?${new URLSearchParams({ rootKind, rootId, path })}`, {
+    headers: { 'X-Control-Token': token }, signal, cache: 'no-store',
+  })
+}
+
+export function openFile(token: string, { rootKind, rootId, path }: FileTarget, mode: FileOpenMode = 'open') {
+  return mutation<{ ok: true }>(`${control}/file/open`, token, { rootKind, rootId, path, mode })
 }

@@ -196,6 +196,7 @@
   .markdown blockquote { border-left: 3px solid var(--color-line); color: var(--aw-c-muted); padding: 0 12px; margin-inline: 0; }
   .markdown hr { border: 0; border-top: 1px solid var(--color-line); }
   .markdown a { color: var(--aw-c-link); text-underline-offset: 3px; }
+  .aw-file-link { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
   .markdown code { overflow-x: auto; font: var(--aw-fs-code)/calc(var(--aw-fs-code) * 20 / 13) var(--font-mono); }
   .markdown :not(pre) > code { padding: 1px 4px; border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: var(--aw-c-inline-code-bg); color: var(--aw-c-inline-code); }
   .code-block, .markdown-table { max-width: 100%; overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-raised); }

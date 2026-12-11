@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { memberName } from './components/Identity'
-import { control, controlRelay, createWorkspace, decideAction, mutation, pickWorkspaceFolder, request, sendRoomMessage, updateRoom, useBootstrap, useRoom, type FolderSelection } from './api'
+import { control, controlRelay, createWorkspace, decideAction, getFileMeta, mutation, openFile, pickWorkspaceFolder, request, sendRoomMessage, updateRoom, useBootstrap, useRoom, type FolderSelection } from './api'
 import { Composer, HistoryMessages, RoomHeader, RoomMessages, relayPaused, TodoBar, type Quote } from './components/room'
 import { ApprovalCard } from './components/room/ApprovalCard'
 import { DeleteRoomDialog, DiffPanel, MembersPanel, RoomFormDialog, SettingsDialog } from './components/panels'
@@ -10,6 +10,11 @@ import { Sidebar } from './components/shell/Sidebar'
 import { Toolbar, type DrawerView } from './components/shell/Toolbar'
 import { Button } from './components/ui/button'
 import { DrawerHost } from './components/shell/DrawerHost'
+import { FilePanel } from './components/shell/FilePanel'
+import { FileInteractionContext } from './components/Markdown'
+import { FileContextMenu, type FileMenuAction, type FileMenuRequest } from './components/room/FileContextMenu'
+import { fileName } from './lib/fileRefs'
+import type { FileTarget } from './types'
 import { Drawer } from './components/ui/drawer'
 import { EmptyState } from './components/ui/empty-state'
 import { formatDate } from './lib/format'
@@ -17,6 +22,7 @@ import { normalizeSnippet } from './lib/message-menu'
 import { type ChangeRecord, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type RoomSwitches, type Settings, type SettingsFields } from './types'
 
 type Route = { kind: 'rooms' | 'history'; id?: string }
+type FileDrawer = FileTarget & { kind: 'file'; previous: DrawerView | null }
 const desktopQuery = '(min-width: 1100px)'
 const pushQuery = '(min-width: 1280px)'
 const expandedStorageKey = 'wb.sidebar.expanded'
@@ -98,7 +104,28 @@ export default function App() {
   const liveActivity = useRef(new Map<string, number>())
   const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches)
   const [wideInspector, setWideInspector] = useState(() => window.matchMedia(pushQuery).matches)
-  const [drawer, setDrawer] = useState<DrawerView | null>(null)
+  const [drawer, setDrawer] = useState<DrawerView | FileDrawer | null>(null)
+  const [fileMenu, setFileMenu] = useState<FileMenuRequest>()
+  const [fileNotice, setFileNotice] = useState('')
+  const closeFileMenu = useCallback(() => setFileMenu(undefined), [])
+  const inspectFile = useCallback((target: FileTarget) => {
+    setDrawer(current => ({ ...target, kind: 'file', previous: typeof current === 'object' ? current?.previous ?? null : current }))
+  }, [])
+  const fileDrawer = typeof drawer === 'object' ? drawer : null
+  const rootKind = fileDrawer?.rootKind ?? (route.kind === 'history' ? 'global' : 'room')
+  const rootId = fileDrawer?.rootId ?? route.id ?? ''
+  const fileInteractions = useMemo(() => ({
+    inspect: (path: string) => inspectFile({ rootKind, rootId, path }),
+    menu: (path: string, event: MouseEvent<HTMLAnchorElement>) => {
+      const anchor = event.currentTarget
+      const box = anchor.getBoundingClientRect()
+      const keyboard = event.clientX === 0 && event.clientY === 0
+      setFileMenu({
+        target: { rootKind, rootId, path }, anchor,
+        x: keyboard ? box.left : event.clientX, y: keyboard ? box.bottom : event.clientY,
+      })
+    },
+  }), [inspectFile, rootKind, rootId])
   const [setup, setSetup] = useState<'create' | 'edit' | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<{ room: Room; trigger: HTMLElement | null }>()
@@ -112,6 +139,31 @@ export default function App() {
   const [controllingId, setControllingId] = useState('')
   const [messageError, setMessageError] = useState<{ roomId: string; text: string }>()
   const { data: boot, error: bootError, refresh, update, removeRoom, updateSettings, updateProject } = useBootstrap()
+  useEffect(() => {
+    closeFileMenu()
+    setDrawer(current => typeof current === 'object' ? current?.previous ?? null : current)
+  }, [route.kind, route.id, closeFileMenu])
+
+  useEffect(() => {
+    if (!fileNotice) return
+    const timer = window.setTimeout(() => setFileNotice(''), 3000)
+    return () => window.clearTimeout(timer)
+  }, [fileNotice])
+
+  async function runFileAction(target: FileTarget, action: FileMenuAction) {
+    if (!boot) return
+    setFileNotice('')
+    try {
+      if (action === 'inspect') inspectFile(target)
+      else if (action === 'open' || action === 'reveal') await openFile(boot.token, target, action)
+      else {
+        const meta = await getFileMeta(boot.token, target).catch(() => undefined)
+        const value = action === 'copy-path' ? meta?.absPath ?? target.path : meta?.name ?? fileName(target.path)
+        await navigator.clipboard.writeText(value)
+        setFileNotice(action === 'copy-path' ? '已复制路径' : '已复制文件名')
+      }
+    } catch (error) { setFileNotice(error instanceof Error ? error.message : '文件操作失败') }
+  }
   const catalogKey = boot?.members.map(member => [member.id, member.status, member.detail, member.available, ...member.supportedModels].join('/')).join('|') ?? ''
   const historyMode = route.kind === 'history'
   const current = useRoom(!boot || historyMode ? undefined : route.id, boot?.token, update, removeRoom, catalogKey)
@@ -437,7 +489,8 @@ export default function App() {
     close={mobile ? closeDrawer : undefined} />
 
   const inspectorPanel = drawer === 'members' || drawer === 'changes' ? drawer : null
-  const inspectorPushed = wideInspector && inspectorPanel !== null
+  const inspectorPushed = wideInspector && (inspectorPanel !== null || fileDrawer !== null)
+  const backFromFile = () => setDrawer(fileDrawer?.previous ?? null)
   const todo = room && {
     room, relay, actions, pendingChanges, locked: room.archived || roomPending || running,
     memberLabel,
@@ -446,19 +499,20 @@ export default function App() {
       void runRoomControl((target, token) => decideAction(target.id, action.actionId, token, decision)),
   }
 
-  return <>
+  return <FileInteractionContext.Provider value={boot ? fileInteractions : null}>
     <AppShell
       inspectorPushed={inspectorPushed}
       toolbar={<Toolbar project={roomProject?.label ?? selectedProject?.label ?? '全部工作区'}
         room={room?.title ?? history.record?.title ?? (historyMode ? '历史记录' : '协作房间')}
         connection={connection} memberCount={members.length} running={running || runningMembers.length > 0} pendingCount={pendingCount}
-        drawer={drawer} onDrawer={toggleDrawer} onSettings={() => setSettingsOpen(true)} settingsAvailable={Boolean(boot)} />}
+        drawer={typeof drawer === 'string' ? drawer : null} onDrawer={toggleDrawer} onSettings={() => setSettingsOpen(true)} settingsAvailable={Boolean(boot)} />}
       sidebar={desktop ? sidebar() : null}
       overlays={<>
         {!desktop && <Drawer id="workbench-sidebar" side="left" aria-label="会话列表" className="min-[1100px]:hidden" open={drawer === 'rooms'} onDismiss={closeDrawer}>
           {sidebar(true)}
         </Drawer>}
-        <DrawerHost panel={inspectorPanel} pushed={wideInspector} onPanelChange={setDrawer} close={closeDrawer}
+        <DrawerHost panel={inspectorPanel} pushed={wideInspector} onPanelChange={setDrawer} close={fileDrawer ? backFromFile : closeDrawer}
+          file={fileDrawer && boot ? <FilePanel key={JSON.stringify(fileDrawer)} target={fileDrawer} token={boot.token} back={backFromFile} /> : undefined}
           members={<MembersPanel members={members} room={room} accounts={accounts} stop={id => void stop(id)} refresh={() => void refresh()} />}
           changes={todo && boot ? <DiffPanel key={todo.room.id} {...todo} token={boot.token} recentChanges={recentChanges} error={feedback} />
             : <EmptyState variant="no-room-selected" />} />
@@ -545,5 +599,7 @@ export default function App() {
     {settingsOpen && boot && <SettingsDialog members={allMembers} settings={boot.settings} providers={boot.providers}
       token={boot.token} refresh={refresh} save={saveSettings} close={() => setSettingsOpen(false)} />}
     {deleteTarget && <DeleteRoomDialog room={deleteTarget.room} trigger={deleteTarget.trigger} remove={confirmDelete} close={() => setDeleteTarget(undefined)} />}
-  </>
+    {fileMenu && <FileContextMenu request={fileMenu} close={closeFileMenu} onAction={action => void runFileAction(fileMenu.target, action)} />}
+    {fileNotice && <div role="status" className="fixed right-4 bottom-4 z-[90] max-w-[calc(100vw-2rem)] wrap-anywhere rounded-md border border-line bg-raised px-3 py-2 text-t1 shadow-lg">{fileNotice}</div>}
+  </FileInteractionContext.Provider>
 }

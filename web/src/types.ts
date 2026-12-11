@@ -175,3 +175,10 @@ export function time(value?: string | null) {
 export function date(value: string) {
   return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(value))
 }
+
+export type FileTarget = { rootKind: 'room' | 'global'; rootId: string; path: string }
+export type FileOpenMode = 'open' | 'reveal'
+export type FileMeta = {
+  ok: true; name: string; relPath: string; absPath: string; size: number; mtime: string
+  kind: 'text' | 'markdown' | 'binary' | 'too-large'; encoding: string | null; content?: string; truncated: boolean
+}

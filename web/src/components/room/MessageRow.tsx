@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react
 import type { ChatMessage, Member, MessageRead } from '../../types'
 import { formatCount, formatTime } from '../../lib/format'
 import { AccountBadge, Avatar, DegradedBadge, memberName } from '../Identity'
-import { Markdown } from '../Markdown'
+import { FileText, Markdown } from '../Markdown'
 import { Icon } from '../Icon'
 import { MessageActions } from './MessageActions'
 import type { MessageMenuRequest } from './MessageContextMenu'
@@ -88,8 +88,8 @@ export function MessageRow({ message, quoted, roster, directory, history, onForw
   const [expanded, setExpanded] = useState(false)
   const replyId = useId()
   function openMenu(event: MouseEvent<HTMLElement>) {
-    if (!onOpenMenu || !(event.target instanceof Element)) return
-    if (event.target.closest('input, textarea, [contenteditable]')) return
+    if (!onOpenMenu || event.defaultPrevented || !(event.target instanceof Element)) return
+    if (event.target.closest('input, textarea, [contenteditable], [data-aw-file]')) return
 
     const selection = window.getSelection()
     const rawSelection = selection?.toString() ?? ''
@@ -113,7 +113,7 @@ export function MessageRow({ message, quoted, roster, directory, history, onForw
   }
 
   if (message.role === 'system') return <div className="system-line" {...menuProps}>
-    <span>{message.text}{timestamp}</span>
+    <span><span className="markdown [font:inherit] [color:inherit]"><FileText text={message.text} /></span>{timestamp}</span>
   </div>
 
   const suggestionIds = message.role === 'member' && onForward
@@ -140,7 +140,7 @@ export function MessageRow({ message, quoted, roster, directory, history, onForw
       </div>
       <div className="message-body">
         {quoted && <div className="message-reference"><Icon name="reply" size={15} /><span>{quoted.text}</span></div>}
-        {message.role === 'user' && !history ? <div className="plain-message">{message.text}</div>
+        {message.role === 'user' && !history ? <div className="plain-message markdown"><FileText text={message.text} /></div>
           : <div id={replyId} className={collapsed ? 'message-preview' : undefined} inert={collapsed}>
             <Markdown text={message.text} />
           </div>}
