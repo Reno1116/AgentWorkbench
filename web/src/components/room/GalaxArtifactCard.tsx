@@ -1,8 +1,11 @@
 import { createContext, useContext, useRef, useState } from 'react'
 import { galaxArtifactUrl, revealGalaxArtifact } from '../../api'
 import type { GalaxOptions, GalaxResult, GalaxUpgrade } from '../../types'
-import { Segmented } from '../ui/segmented'
+import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
+import { Card } from '../ui/card'
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from '../ui/dialog'
+import { Segmented } from '../ui/segmented'
 
 export const GalaxControlContext = createContext<string | undefined>(undefined)
 
@@ -16,6 +19,12 @@ export function GalaxArtifactCard({ result, onUpgrade }: { result: GalaxResult; 
   const [upgradeError, setUpgradeError] = useState('')
   const submitting = useRef(false)
   const { jobId, model, durationMs, artifacts } = result
+
+  function dismissUpgrade() {
+    if (submitting.current) return
+    setConfirming(false)
+    setUpgradeError('')
+  }
 
   async function submitUpgrade() {
     if (!onUpgrade || submitting.current || upgrade === 'sent') return
@@ -41,24 +50,27 @@ export function GalaxArtifactCard({ result, onUpgrade }: { result: GalaxResult; 
     finally { setOpening(false) }
   }
 
-  return <div className="mt-3 space-y-2 rounded-md border border-line p-2">
+  return <Card className="mt-3 space-y-2 p-2">
     {(result.isDraft || confirming) && <div className="flex flex-wrap items-center justify-between gap-2">
-      {result.isDraft && <span className="rounded bg-sunken px-2 py-1 text-xs text-t2">草稿</span>}
+      {result.isDraft && <Badge variant="neutral">草稿</Badge>}
       {onUpgrade && result.isDraft && result.canUpgrade && result.remoteJobId && <Button size="sm"
-        disabled={confirming || upgrade !== 'idle'} onClick={() => setConfirming(true)}>
+        disabled={upgrade !== 'idle'} onClick={() => setConfirming(true)}>
         {upgrade === 'sending' ? '提交中…' : upgrade === 'sent' ? '已提交升级' : '升 1080p/4K'}
       </Button>}
     </div>}
-    {confirming && <div role="group" aria-label="确认升级视频" className="space-y-2 rounded border border-line p-2 wb-body">
-      <p>复用样片（尾号 {result.remoteJobId?.slice(-6)}），按正式版消耗额度。</p>
-      <Segmented label="正式版分辨率" value={resolution} options={[{ value: '1080p', label: '1080p' }, { value: '4K', label: '4K' }]}
-        disabled={upgrade === 'sending'} onChange={setResolution} />
-      {upgradeError && <p role="alert" className="text-xs text-danger">{upgradeError}</p>}
-      <div className="flex gap-2">
+    {confirming && <Dialog size="sm" label="确认升级视频" onDismiss={dismissUpgrade}>
+      <DialogHeader>确认升级视频</DialogHeader>
+      <DialogBody className="space-y-2">
+        <p className="text-caption">复用样片（尾号 {result.remoteJobId?.slice(-6)}），按正式版消耗额度。</p>
+        <Segmented label="正式版分辨率" value={resolution} options={[{ value: '1080p', label: '1080p' }, { value: '4K', label: '4K' }]}
+          disabled={upgrade === 'sending'} onChange={setResolution} />
+        {upgradeError && <p role="alert" className="text-caption text-danger">{upgradeError}</p>}
+      </DialogBody>
+      <DialogFooter>
+        <Button size="sm" variant="ghost" disabled={upgrade === 'sending'} onClick={dismissUpgrade}>取消</Button>
         <Button size="sm" variant="primary" disabled={upgrade === 'sending'} onClick={() => void submitUpgrade()}>确认升级</Button>
-        <Button size="sm" variant="ghost" disabled={upgrade === 'sending'} onClick={() => { setConfirming(false); setUpgradeError('') }}>取消</Button>
-      </div>
-    </div>}
+      </DialogFooter>
+    </Dialog>}
     <ul className={artifacts.length === 1 ? 'grid grid-cols-1' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}>
       {artifacts.map(({ filename, mime }, index) => {
         const url = galaxArtifactUrl(jobId, filename)
@@ -68,7 +80,7 @@ export function GalaxArtifactCard({ result, onUpgrade }: { result: GalaxResult; 
             <img src={url} alt={filename} loading="lazy" className="max-h-72 w-full rounded object-contain" />
           </a>}
           <div className="flex flex-wrap items-center gap-1">
-            {index >= 4 && <span className="truncate text-xs" title={filename}>{filename}</span>}
+            {index >= 4 && <span className="truncate text-caption" title={filename}>{filename}</span>}
             <Button variant="ghost" size="sm" asChild>
               <a href={galaxArtifactUrl(jobId, filename, true)} download aria-label={`下载 ${filename}`}>下载</a>
             </Button>
@@ -79,7 +91,7 @@ export function GalaxArtifactCard({ result, onUpgrade }: { result: GalaxResult; 
         </li>
       })}
     </ul>
-    {failed && <p role="status" className="text-xs text-danger">无法打开文件夹</p>}
-    <p className="text-xs text-t2" title={jobId}>{model} · 耗时 {(durationMs / 1000).toFixed(1)}s · {jobId.slice(0, 8)}</p>
-  </div>
+    {failed && <p role="status" className="text-caption text-danger">无法打开文件夹</p>}
+    <p className="text-caption text-t2" title={jobId}>{model} · 耗时 {(durationMs / 1000).toFixed(1)}s · {jobId.slice(0, 8)}</p>
+  </Card>
 }

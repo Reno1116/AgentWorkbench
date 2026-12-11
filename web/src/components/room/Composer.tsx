@@ -272,9 +272,9 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
           {image.status === 'uploading' && <span className="absolute inset-0 grid place-items-center rounded bg-black/50 text-white" role="status" aria-label="上传中">
             <LoaderCircle size={18} className="animate-spin" />
           </span>}
-          {image.status === 'error' && <Button type="button" variant="ghost" size="sm" className="absolute inset-x-0 bottom-0 h-5 rounded bg-black/70 px-1 text-xs text-white hover:bg-black/80"
+          {image.status === 'error' && <Button type="button" variant="ghost" size="sm" className="absolute inset-x-0 bottom-0 h-5 rounded bg-sunken/85 px-1 text-xs text-t1 hover:bg-sunken"
             disabled={sending || blocked} onClick={() => void upload(image)}>重试</Button>}
-          <Button type="button" variant="ghost" size="icon" className="absolute right-0 top-0 size-5 rounded bg-black/70 text-white hover:bg-black/80" disabled={sending}
+          <Button type="button" variant="ghost" size="icon" className="absolute right-0 top-0 size-5 rounded bg-sunken/85 text-t1 hover:bg-sunken" disabled={sending}
             aria-label={`移除 ${image.file.name}`} onClick={() => removeImage(image)}>×</Button>
         </div>)}
       </div>}

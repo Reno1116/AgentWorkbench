@@ -41,6 +41,8 @@
 | `text-body` / `--text-body` | `13px / 20px / 400` | 壳层正文与控件 |
 | `text-caption` / `--text-caption` | `11px / 16px / 400` | 时间与辅助说明 |
 
+`app.css` 的 `.wb-*` 字号类统一引用 `tokens.css` 的字号、行高、字重与对应字距变量。
+
 ## 3. 原语选用决策
 
 原语位于 `web/src/components/ui/`。
@@ -49,6 +51,11 @@
 |---|---|
 | 操作 | `Button` 的 `primary`、`secondary`（默认）、`ghost`、`danger`、`outline`。尺寸 `sm` 24px、`md` 28px（默认）、`lg` 32px、`icon` 28px 方形。图标按钮需提供可访问名称 |
 | 表单 | 单行用 `Input`，多行用 `Textarea`，二元开关用 `Switch`，少量平行选项用 `Segmented` |
+| 表单下拉 | 用原生 `Select` 选择表单值，默认 `md` 32px，紧凑场景用 `sm` 28px |
+| 字段标签与反馈 | 用 `Field` 组合标签、控件和提示，错误优先显示。用 `htmlFor` 关联控件 ID，控件用 `aria-describedby` 引用当前生效的 `{id}-hint` 或 `{id}-error`，并自行设置必填和无效状态 |
+| 设置分组 | 用 `SettingsSection / SettingsRow` 归组相关设置，控件放右栏，复合控件放行内下方全宽区 |
+| 列表项 | 用 `ListRow` 组合图标、主副标题和尾部内容。有 `onClick` 时整行是按钮，尾部只放静态内容。尾部需要独立交互时省略 `onClick` |
+| 行内状态 | 用 `StatusPill` 显示简短状态，默认 `soft` 带浅底和状态点，`plain` 用于只需状态色的场景 |
 | 浮层操作与提示 | 操作菜单用 `DropdownMenu`，悬停和聚焦提示用 `Tooltip` |
 | 内容分组 | `Card` 承载一组相关内容，`Separator` 分隔相邻区域 |
 | 状态与加载 | `Badge` 支持 `neutral / ok / warn / danger / info`，确定进度用 `Progress`，占位载入用 `Skeleton` |

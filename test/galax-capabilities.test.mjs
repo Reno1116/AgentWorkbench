@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { createGalaxCapabilities } from '../lib/control/galaxCapabilities.mjs';
+import { createGalaxCapabilities } from '../lib/control/galax-capabilities.mjs';
 import { startFixture, temporaryData } from '../tools/control-smoke.mjs';
 
 const path = '/api/control/galax/capabilities';

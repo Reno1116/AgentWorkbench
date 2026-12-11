@@ -31,10 +31,6 @@
   "web/src/components/room/FileContextMenu.tsx": {
     "raw-button": 1
   },
-  "web/src/components/room/GalaxTray.tsx": {
-    "arbitrary-tw": 1,
-    "raw-form-control": 1
-  },
   "web/src/components/room/MessageActions.tsx": {
     "raw-button": 3
   },

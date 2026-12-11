@@ -7,10 +7,15 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader } from '@/components/ui/
 import { Drawer } from '@/components/ui/drawer'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState } from '@/components/ui/empty-state'
+import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { ListRow } from '@/components/ui/list-row'
 import { Progress } from '@/components/ui/progress'
 import { Segmented } from '@/components/ui/segmented'
+import { Select } from '@/components/ui/select'
+import { SettingsSection, SettingsRow } from '@/components/ui/settings-section'
 import { Skeleton } from '@/components/ui/skeleton'
+import { StatusPill } from '@/components/ui/status-pill'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -76,6 +81,7 @@ export function Gallery() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [segment, setSegment] = useState<'all' | 'active'>('all')
   const [progress, setProgress] = useState(60)
+  const [selectedRow, setSelectedRow] = useState('second')
 
   return <TooltipProvider>
     <style>{galleryStyles}</style>
@@ -160,6 +166,57 @@ export function Gallery() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+            </Card>
+          </div>
+        </section>
+
+        <section className="gallery-grid" aria-labelledby="gallery-pattern-primitives">
+          <h2 id="gallery-pattern-primitives" className="gallery-title-lg">Pattern Primitives</h2>
+          <div className="gallery-grid gallery-columns">
+            <Card className="gallery-grid">
+              <h3 className="gallery-title-md">Select / Field</h3>
+              <Field label="界面语言 · md" htmlFor="gallery-language" hint="用于工作台界面" required>
+                <Select id="gallery-language" aria-describedby="gallery-language-hint" required>
+                  <option>简体中文</option>
+                  <option>English</option>
+                </Select>
+              </Field>
+              <Field label="工作区 · sm" htmlFor="gallery-workspace" error="请选择工作区">
+                <Select id="gallery-workspace" size="sm" aria-invalid="true" aria-describedby="gallery-workspace-error">
+                  <option value="">请选择</option>
+                  <option value="demo">示例工作区</option>
+                </Select>
+              </Field>
+              <Field label="只读工作区 · disabled" htmlFor="gallery-disabled-select">
+                <Select id="gallery-disabled-select" disabled><option>示例工作区</option></Select>
+              </Field>
+            </Card>
+            <Card className="gallery-grid">
+              <SettingsSection title="设置分组" description="通知与列表显示">
+                <SettingsRow title="桌面通知" description="任务结束时提醒"
+                  control={<Switch aria-label="桌面通知" defaultChecked />} />
+                <SettingsRow title="列表密度" control={<Select aria-label="列表密度" size="sm">
+                  <option>默认</option>
+                  <option>紧凑</option>
+                </Select>} />
+              </SettingsSection>
+            </Card>
+            <Card className="gallery-grid gallery-tight">
+              <h3 className="gallery-title-md">ListRow</h3>
+              <ListRow title="第一项" subtitle="点击选择" selected={selectedRow === 'first'}
+                onClick={() => setSelectedRow('first')} />
+              <ListRow title="第二项" selected={selectedRow === 'second'} onClick={() => setSelectedRow('second')} />
+              <ListRow title="禁用项" disabled onClick={() => setSelectedRow('disabled')} />
+              <ListRow title="紧凑行" density="compact" trailing={<StatusPill tone="ok">已完成</StatusPill>} />
+            </Card>
+            <Card className="gallery-grid">
+              <h3 className="gallery-title-md">StatusPill</h3>
+              {(['soft', 'plain'] as const).map(surface => <div key={surface} className="gallery-grid gallery-tight">
+                <span className="gallery-caption gallery-muted">{surface}</span>
+                <div className="gallery-row">
+                  {badgeVariants.map(tone => <StatusPill key={tone} tone={tone} surface={surface}>{tone}</StatusPill>)}
+                </div>
+              </div>)}
             </Card>
           </div>
         </section>

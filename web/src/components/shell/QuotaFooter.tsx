@@ -43,7 +43,7 @@ export function QuotaFooter() {
   const label = quota?.status === 'ready'
     ? `Galax 周 ${yuan(quota.week.remain)}/${yuan(quota.week.limit)} · 月 ${yuan(quota.month.remain)} · 并发 ${quota.concurrency.used}/${quota.concurrency.limit}`
     : quota?.status === 'unconfigured' ? 'Galax 未配置凭据' : quota ? '额度不可用' : '正在读取 Galax 额度'
-  return <div className="flex shrink-0 items-center gap-1 border-t border-line pt-1 text-xs text-t2">
+  return <div className="flex shrink-0 items-center gap-1 border-t border-line pt-1 text-caption text-t2">
     <span role="status" className="min-w-0 flex-1 truncate tabular-nums" title={label}>{label}</span>
     <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label="刷新 Galax 额度"
       title="刷新 Galax 额度" disabled={loading} onClick={() => void load(true)}>
