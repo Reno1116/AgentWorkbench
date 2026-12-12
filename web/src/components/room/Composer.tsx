@@ -1,8 +1,8 @@
-import { Check, ChevronDown, ImagePlus, LoaderCircle, Shield, ShieldAlert } from 'lucide-react'
+import { ImagePlus, LoaderCircle, Plus } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { GalaxTray, useGalaxTray } from './GalaxTray'
 import { GalaxStudioDrawer } from '../panels/GalaxStudioDrawer'
-import { Switch } from '../ui/switch'
+import { ApprovalMenu } from './ApprovalMenu'
 /* Mention menu interaction adapted from Antumi v0.23.0 ChatMentionMenu, Apache-2.0. */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AccountBadge, Avatar, memberName, statusText } from '../Identity'
@@ -10,7 +10,7 @@ import { Icon } from '../Icon'
 import { Button } from '../ui/button'
 import { formatCount } from '../../lib/format'
 import { sendRoomMessage, uploadRoomImage } from '../../api'
-import type { ApprovalTier, GalaxSendOptions, Member, Room } from '../../types'
+import type { GalaxSendOptions, Member, Room } from '../../types'
 
 export type Quote = { id: string; text: string }
 
@@ -18,11 +18,6 @@ type Entry = { id: string; label: string; member?: Member; guest?: boolean }
 type PermissionPatch = Pick<Room, 'allowMemberWrite' | 'approvalTier' | 'discussion'>
 type ImageDraft = { file: File; preview: string; status: 'uploading' | 'ready' | 'error'; id?: string }
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
-
-const APPROVAL_OPTIONS: { value: ApprovalTier; label: string; description: string; icon: typeof Shield }[] = [
-  { value: 'auto', label: '自动批准', description: '安全操作自动放行，高风险写入或命令弹窗确认。', icon: Shield },
-  { value: 'full', label: '完整权限', description: '自动批准所有工作区操作，仅保留硬安全红线。', icon: ShieldAlert },
-]
 
 export function Composer({ text, setText, members, allMembers, recipient, running, runningMembers, reply, clearReply, send, error, sending, blocked, focusSignal, room, token, onUpdatePermissions }: {
   text: string; setText: (text: string) => void; members: Member[]; allMembers: Member[]; recipient: string; running: boolean
@@ -33,9 +28,6 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
 }) {
   const [pendingPermissions, setPendingPermissions] = useState<PermissionPatch>()
   const approvalTier = pendingPermissions?.approvalTier ?? room.approvalTier ?? 'auto'
-  const discussion = pendingPermissions?.discussion ?? room.discussion ?? false
-  const currentApproval = APPROVAL_OPTIONS.find(option => option.value === approvalTier) ?? APPROVAL_OPTIONS[0]
-  const ApprovalIcon = currentApproval.icon
   const permissionsDisabled = room.archived || blocked || Boolean(pendingPermissions)
   async function changePermissions(patch: PermissionPatch) {
     if (permissionsDisabled) return
@@ -136,6 +128,8 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   }
   const interjectHits = new Set(runningMembers.filter(member => mentions.has(member.id)).map(member => member.id))
   const runningLabel = runningMembers.map(member => `@${member.id}`).join('、')
+  const recipientName = defaultGalax ? 'galax' : recipient
+  const runningHint = runningLabel && `${runningLabel} 运行中；单独 @ 运行中成员可纠偏，@ 空闲成员可并行提问`
   const [focus, setFocus] = useState(false)
   const [cursor, setCursor] = useState(0)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -225,7 +219,8 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
 
   function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
-    if (open && event.key === 'Escape') {
+    if (event.key === 'Escape') {
+      if (!open) return event.stopPropagation()
       event.preventDefault()
       setDismissed(key)
       return
@@ -260,11 +255,6 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
         event.preventDefault()
         addFiles(Array.from(event.dataTransfer.files))
       }}>
-      <div id={recipientId} className="composer-recipient">
-        <span className="min-w-0 truncate" title={defaultGalax ? 'galax' : recipient}>默认收件人 <strong>{defaultGalax ? 'galax' : recipient}</strong></span>
-        {runningLabel && <span className="min-w-0 truncate text-t2" title={runningLabel}>{runningLabel} 运行中</span>}
-      </div>
-      {running && <p className="composer-recipient">单独 @ 运行中成员可纠偏，@ 空闲成员可并行提问</p>}
       {reply && <div className="composer-quote"><Icon name="reply" size={15} /><span>{reply.text}</span>
         <button className="icon-button" type="button" onClick={clearReply} aria-label="取消引用"><Icon name="close" size={15} /></button>
       </div>}
@@ -298,57 +288,36 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
       {(imageError || images.some(image => image.status === 'error')) && <p className="px-2 wb-caption text-t2" role="status">
         {imageError || '图片暂未上传，请重试或移除后再发送'}
       </p>}
-      <div className="composer-actions" style={{ flexWrap: 'wrap' }}>
+      <div className="composer-actions">
         <input ref={fileInput} type="file" hidden multiple accept={imageTypes.join(',')} onChange={event => {
           addFiles(Array.from(event.currentTarget.files ?? []))
           event.currentTarget.value = ''
         }} />
-        <Button type="button" variant="ghost" size="sm" className="mention-trigger" disabled={sending || blocked} onClick={() => fileInput.current?.click()}>
-          <ImagePlus size={15} aria-hidden="true" />图片
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" disabled={sending || blocked} aria-label="添加附件" title="添加附件">
+              <Plus size={16} aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start">
+            <DropdownMenuItem onSelect={() => fileInput.current?.click()}><ImagePlus size={15} aria-hidden="true" />添加图片</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button variant="ghost" size="icon" className="mention-trigger" aria-label="点名成员" title="点名成员（@）"
+          onMouseDown={event => event.preventDefault()} onClick={insertMention} aria-expanded={open} aria-controls={open ? listId : undefined}>
+          <span aria-hidden="true">@</span>
         </Button>
         <GalaxTray value={tray} onChange={setTray} capabilities={capabilities} failed={catalogFailed} onOpenStudio={() => setStudioOpen(true)} />
-        <Button variant="ghost" size="sm" className="quiet-button mention-trigger" onMouseDown={event => event.preventDefault()} onClick={insertMention} aria-expanded={open} aria-controls={open ? listId : undefined}><span aria-hidden="true">@</span>点名</Button>
-        <span className="composer-keys"><kbd>Enter</kbd> 发送 <kbd>Shift + Enter</kbd> 换行</span>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <div className="flex flex-wrap items-center justify-end gap-2 wb-caption text-t2">
-            <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-t1">
-              <Switch checked={discussion} disabled={permissionsDisabled || running} aria-label="互相讨论"
-                onCheckedChange={checked => void changePermissions({ discussion: checked })} />
-              互相讨论
-              <span className={discussion ? 'text-t2' : 'invisible'}>{room.discussionMaxRounds ?? 3}轮</span>
-            </label>
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" disabled={permissionsDisabled} aria-label={`审批权限，当前${currentApproval.label}`}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-sm px-2 wb-caption text-t1 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent-hi disabled:pointer-events-none disabled:opacity-50">
-                  <ApprovalIcon size={14} strokeWidth={1.6} className={approvalTier === 'full' ? 'text-warn' : 'text-t2'} />
-                  <span>{currentApproval.label}</span>
-                  <ChevronDown size={13} strokeWidth={1.6} className="text-t2" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-72 p-1.5">
-                <div className="px-2 py-1 wb-caption font-medium text-t2">审批权限</div>
-                {APPROVAL_OPTIONS.map(option => {
-                  const OptionIcon = option.icon
-                  const selected = option.value === approvalTier
-                  return <DropdownMenuItem key={option.value} role="menuitemradio" aria-checked={selected}
-                    className="items-start gap-2.5 rounded-sm px-2 py-2"
-                    onSelect={() => {
-                      if (option.value !== approvalTier || room.allowMemberWrite !== true) {
-                        void changePermissions({ allowMemberWrite: true, approvalTier: option.value })
-                      }
-                    }}>
-                    <OptionIcon size={16} strokeWidth={1.6} className={`mt-0.5 shrink-0 ${option.value === 'full' ? 'text-warn' : 'text-t2'}`} />
-                    <div className="min-w-0 flex-1">
-                      <div className="wb-body font-medium text-t1">{option.label}</div>
-                      <div className="wb-caption text-t2">{option.description}</div>
-                    </div>
-                    <Check size={15} strokeWidth={1.75} className={`mt-0.5 shrink-0 text-accent ${selected ? 'opacity-100' : 'opacity-0'}`} />
-                  </DropdownMenuItem>
-                })}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+        {focus && !text && !open && <span className="composer-keys" title="Enter 发送，Shift + Enter 换行">
+          <kbd>Enter</kbd> 发送 <span><kbd>Shift + Enter</kbd> 换行</span>
+        </span>}
+        <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
+          <ApprovalMenu room={room} approvalTier={approvalTier} permissionsDisabled={permissionsDisabled} changePermissions={changePermissions} />
+          <span id={recipientId} className="composer-recipient-tag" title={runningHint || recipientName}>
+            {runningHint && <i aria-hidden="true" className="mr-1 inline-block size-1.5 rounded-full bg-ok align-middle" />}
+            发给 {recipientName}
+            {runningHint && <span className="sr-only"> {runningHint}</span>}
+          </span>
           <Button variant="primary" size="lg" className="send-button shrink-0" type="submit" disabled={sendLocked || !text.trim()}>
             {sending ? '发送中' : interjectHits.size ? '插话' : '发送'}<Icon name="send" size={15} />
           </Button>

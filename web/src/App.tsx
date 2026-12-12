@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { memberName } from './components/Identity'
 import { control, controlRelay, createWorkspace, decideAction, getFileMeta, mutation, openFile, patchSettings, pickWorkspaceFolder, request, sendRoomMessage, updateRoom, useBootstrap, useRoom, type FolderSelection } from './api'
 import { Composer, HistoryMessages, RoomHeader, RoomMessages, relayPaused, TodoBar, type Quote } from './components/room'
@@ -14,6 +14,7 @@ import { FilePanel } from './components/shell/FilePanel'
 import { FileInteractionContext } from './components/Markdown'
 import { GalaxControlContext } from './components/room/GalaxArtifactCard'
 import { FileContextMenu, type FileMenuAction, type FileMenuRequest } from './components/room/FileContextMenu'
+import { readInspectorPreference, writeInspectorPreference } from './lib/inspector-preference'
 import { fileName } from './lib/fileRefs'
 import { buildGalaxUpgradePayload } from './lib/galax-api'
 import { Drawer } from './components/ui/drawer'
@@ -24,8 +25,13 @@ import { type ChangeRecord, type FileTarget, type GalaxSendOptions, type GalaxUp
 
 type Route = { kind: 'rooms' | 'history'; id?: string }
 type FileDrawer = FileTarget & { kind: 'file'; previous: DrawerView | null }
-const desktopQuery = '(min-width: 1100px)'
-const pushQuery = '(min-width: 1280px)'
+function useBreakpoint(query: string) {
+  const media = useMemo(() => window.matchMedia(query), [query])
+  return useSyncExternalStore(useCallback(update => {
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [media]), () => media.matches)
+}
 const expandedStorageKey = 'wb.sidebar.expanded'
 
 function readExpandedWorkspaces(): string[] | null {
@@ -103,8 +109,8 @@ export default function App() {
   const [workspaceNotice, setWorkspaceNotice] = useState('')
   const initiallyOpened = useRef(false)
   const liveActivity = useRef(new Map<string, number>())
-  const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches)
-  const [wideInspector, setWideInspector] = useState(() => window.matchMedia(pushQuery).matches)
+  const desktop = useBreakpoint('(min-width: 1100px)')
+  const wideInspector = useBreakpoint('(min-width: 1280px)')
   const [drawer, setDrawer] = useState<DrawerView | FileDrawer | null>(null)
   const [fileMenu, setFileMenu] = useState<FileMenuRequest>()
   const [fileNotice, setFileNotice] = useState('')
@@ -140,11 +146,6 @@ export default function App() {
   const [controllingId, setControllingId] = useState('')
   const [messageError, setMessageError] = useState<{ roomId: string; text: string }>()
   const { data: boot, error: bootError, refresh, update, removeRoom, updateSettings, updateProject } = useBootstrap()
-  useEffect(() => {
-    closeFileMenu()
-    setDrawer(current => typeof current === 'object' ? current?.previous ?? null : current)
-  }, [route.kind, route.id, closeFileMenu])
-
   useEffect(() => {
     if (!fileNotice) return
     const timer = window.setTimeout(() => setFileNotice(''), 3000)
@@ -239,8 +240,8 @@ export default function App() {
     window.history.replaceState(null, '', next ? `#/room/${next.id}` : '#/')
     setRoute({ kind: 'rooms', id: next?.id })
     setSetup(null)
-    setDrawer(null)
-  }, [boot?.rooms, projectFilter])
+    if (!wideInspector) setDrawer(null)
+  }, [boot?.rooms, projectFilter, wideInspector])
 
   useEffect(() => {
     if (current.deleted && route.id) leaveDeletedRoom(route.id)
@@ -285,30 +286,24 @@ export default function App() {
   }, [expandedWorkspaces])
 
   useEffect(() => {
+    closeFileMenu()
+    setDrawer(current => typeof current === 'object' ? current?.previous ?? null : current)
     setText('')
     setReply(undefined)
     setFocusSignal(0)
     setMessageError(undefined)
-  }, [route.kind, route.id])
+  }, [route.kind, route.id, closeFileMenu])
 
   useEffect(() => {
-    const wide = window.matchMedia(desktopQuery)
-    const onChange = () => {
-      setDesktop(wide.matches)
-      if (wide.matches) setDrawer(value => value === 'rooms' ? null : value)
-    }
-    onChange()
-    wide.addEventListener('change', onChange)
-    return () => wide.removeEventListener('change', onChange)
-  }, [])
+    if (!wideInspector) setDrawer(null)
+  }, [wideInspector])
 
   useEffect(() => {
-    const wide = window.matchMedia(pushQuery)
-    const onChange = () => setWideInspector(wide.matches)
-    onChange()
-    wide.addEventListener('change', onChange)
-    return () => wide.removeEventListener('change', onChange)
-  }, [])
+    if (desktop && drawer === 'rooms') setDrawer(null)
+    if (!wideInspector || drawer !== null) return
+    const pref = readInspectorPreference()
+    if (pref.open) setDrawer(pref.tab)
+  }, [desktop, wideInspector, drawer])
 
   function choose(kind: Route['kind'], id?: string) {
     if (!id && kind === route.kind) return
@@ -318,7 +313,7 @@ export default function App() {
   function navigate(kind: Route['kind'], id?: string, closeDrawer = true) {
     window.location.hash = kind === 'history' ? `/history${id ? `/${encodeURIComponent(id)}` : ''}` : id ? `/room/${id}` : '/'
     setRoute({ kind, id })
-    if (closeDrawer) setDrawer(null)
+    if (closeDrawer && !wideInspector) setDrawer(null)
   }
 
   function switchWorkspace(root: string) {
@@ -336,7 +331,7 @@ export default function App() {
     try {
       const next = await pickWorkspaceFolder(boot.token)
       if (!next.cancelled) {
-        setDrawer(null)
+        setDrawer(value => value === 'rooms' ? null : value)
         setFolder(next)
       }
     } catch (error) {
@@ -358,7 +353,8 @@ export default function App() {
 
   function toggleDrawer(view: DrawerView, event: MouseEvent<HTMLButtonElement>) {
     event.currentTarget.focus({ preventScroll: true })
-    setDrawer(value => value === view ? null : view)
+    if (view === 'rooms') setDrawer(drawer === view ? null : view)
+    else changePanel(drawer === view ? null : view)
   }
 
   function selectProject(project: Project) {
@@ -371,7 +367,7 @@ export default function App() {
   function newRoom(project?: Project) {
     if (!canCreate) return
     if (project) selectProject(project)
-    setDrawer(null)
+    setDrawer(value => value === 'rooms' ? null : value)
     setSetup('create')
   }
 
@@ -492,7 +488,11 @@ export default function App() {
     setFocusSignal(value => value + 1)
   }
 
-  const closeDrawer = () => setDrawer(null)
+  function changePanel(panel: 'members' | 'changes' | null) {
+    writeInspectorPreference(panel ? { open: true, tab: panel } : { open: false })
+    setDrawer(panel)
+  }
+  const closeDrawer = () => drawer === 'rooms' ? setDrawer(null) : changePanel(null)
   const sidebar = (mobile = false) => <Sidebar projects={projects} project={activeProject} selectProject={selectProject}
     expanded={expandedWorkspaces ?? (activeProject ? [activeProject.id] : [])}
     toggleProject={id => setExpandedWorkspaces(value => {
@@ -537,7 +537,7 @@ export default function App() {
         {!desktop && <Drawer id="workbench-sidebar" side="left" aria-label="会话列表" className="min-[1100px]:hidden" open={drawer === 'rooms'} onDismiss={closeDrawer}>
           {sidebar(true)}
         </Drawer>}
-        <DrawerHost panel={inspectorPanel} pushed={wideInspector} onPanelChange={setDrawer} close={fileDrawer ? backFromFile : closeDrawer}
+        <DrawerHost panel={inspectorPanel} pushed={wideInspector} onPanelChange={changePanel} close={fileDrawer ? backFromFile : closeDrawer}
           file={fileDrawer && boot ? <FilePanel key={JSON.stringify(fileDrawer)} target={fileDrawer} token={boot.token} back={backFromFile} /> : undefined}
           members={<MembersPanel members={room ? roomDisplayMembers : allMembers} room={room} tombstones={boot?.tombstones} accounts={accounts} stop={id => void stop(id)} refresh={() => void refresh()} />}
           changes={todo && boot ? <DiffPanel key={todo.room.id} {...todo} token={boot.token} recentChanges={recentChanges} error={feedback} />

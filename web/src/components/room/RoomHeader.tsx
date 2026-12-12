@@ -49,6 +49,7 @@ export function RoomHeader({ room, chair, members, running, runningMembers, awai
         aria-label={hasOverride ? '模型，已有房间覆盖' : '模型'} onClick={() => { setError(''); setModelsOpen(true) }}>
         模型{hasOverride && <i aria-hidden="true" className="size-1.5 rounded-full bg-t3" />}
       </Button>
+      {room.discussion && <span className="min-w-0 truncate">互相讨论 · {room.discussionMaxRounds ?? 3}轮</span>}
       <Button size="sm" variant="ghost" className="shrink-0" onClick={onSettings}><Icon name="settings" size={15} />房间设置</Button>
     </div>
     {modelsOpen && <Dialog label="房间模型" size="md" onDismiss={closeModels}>
