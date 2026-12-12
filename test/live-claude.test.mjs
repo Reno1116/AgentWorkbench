@@ -59,7 +59,8 @@ test('SSH gate streams only public deltas, tracks parallel tools, and resumes a 
 test('SSH gate write stays in the approved worktree and never resumes or saves a chat', async () => {
   const adapter = fakeGate(`
     assert.equal(req.cwd, process.cwd());
-    assert.equal(req.mode,'write');
+    assert.equal(Object.hasOwn(req, 'mode'), false);
+    assert.equal(req.stream, true);
     assert.equal(req.resume,undefined);
     send({seq:1,type:'result',result:'完成',session_id:'ignored'});
   `);
@@ -70,6 +71,18 @@ test('SSH gate write stays in the approved worktree and never resumes or saves a
     return mock("send({type:'result',result:'approved'});");
   } });
   assert.equal((await run(interactive, {mode:'write', permissionMode:'write', worktreePath:process.cwd()}))[0].text, 'approved');
+});
+
+test('SSH gate identifies mode rejection without exposing unknown plain text', async () => {
+  const reject = line => run(fakeGate(`console.log(${JSON.stringify(line)}); process.exitCode = 2;`),
+    { mode: 'write', permissionMode: 'write', worktreePath: process.cwd() });
+  const unknown = await reject('claude-gate: private');
+  assert.equal(unknown[0].code, 'ADAPTER_ERROR');
+  assert.doesNotMatch(JSON.stringify(unknown), /private/);
+  const events = await reject('claude-gate: mode 只能是 read 或省略');
+  assert.deepEqual(events.map(e => e.type), ['error']);
+  assert.equal(events[0].code, 'ADAPTER_ERROR');
+  assert.match(events[0].message, /mode/);
 });
 
 test('SSH gate rejects malformed, missing, non-sequential, duplicate, failed and interrupted terminals', async () => {
