@@ -100,7 +100,7 @@ test('settings and room dispatch use model-specific efforts and audit a stale gl
   assert.equal(saved.status, 200);
   assert.deepEqual((await saved.json()).settings.memberOverrides.deepseek, { model: '', effort: 'max' });
   assert.equal((await wire.bootstrap()).settings.memberOverrides.deepseek.effort, 'max');
-  const room = await wire.create(token, { memberIds: ['claude-gala', 'deepseek'] });
+  const room = await wire.create(token, { allowMemberWrite: false, memberIds: ['claude-gala', 'deepseek'] });
   const path = '/rooms/' + room.id;
   const patch = fields => wire.write(path, token, { memberModels: { deepseek: fields } }, { method: 'PATCH' });
   assert.equal((await patch({ effort: 'medium' })).status, 400);

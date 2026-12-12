@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Bootstrap, ChatMessage, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createActivityFeed } from './lib/activity-feed'
+import type { Bootstrap, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
 import type { ApprovalDecision, ApprovalRecord, ApprovalTier, ChangeDiff, ChangeRecord, Member, MessageRead, PendingAction, RelayState, SendMessageReceipt } from './types'
 import type { FileMeta, FileOpenMode, FileTarget, GalaxCapabilities, GalaxQuota, GalaxSendOptions } from './types'
 import type { MemberProtocol, MemberTemplate, MemberTombstone, MessageAttachment, SettingsFields } from './types'
@@ -238,6 +239,7 @@ export function useBootstrap() {
 
 export function useRoom(id: string | undefined, token: string | undefined, update: (room: Room) => void, removeRoom: (id: string) => void, catalogKey: string) {
   const [data, setData] = useState<RoomDetail>()
+  const activity = useMemo(createActivityFeed, [id])
   const [failure, setFailure] = useState<{ id: string; message: string }>()
   const [deletedId, setDeletedId] = useState<string>()
   const [connection, setConnection] = useState<Connection>('connecting')
@@ -338,11 +340,8 @@ export function useRoom(id: string | undefined, token: string | undefined, updat
             ? { ...member, degraded: state } : member),
         } : current)
       })
-      stream.addEventListener('message', (event: MessageEvent<string>) => {
-        const { seq, message } = JSON.parse(event.data) as { seq: number; message: ChatMessage }
-        if (message.memberId === 'galax' && message.galax && !message.partial) {
-          window.dispatchEvent(new Event('galax:quota-refresh'))
-        }
+      activity.bind(stream, controller.signal, ({ seq, message }) => {
+        if (message.memberId === 'galax' && message.galax && !message.partial) window.dispatchEvent(new Event('galax:quota-refresh'))
         setData(current => current?.room.id === id && current.cursor < seq
           ? { ...current, messages: [...current.messages, message], cursor: seq } : current)
       })
@@ -416,11 +415,11 @@ export function useRoom(id: string | undefined, token: string | undefined, updat
       refreshApprovalsRef.current = async () => {}
       receiveApprovalRef.current = () => {}
     }
-  }, [id, token, update, removeRoom, revision, reload, catalogKey])
+  }, [id, token, update, removeRoom, revision, reload, catalogKey, activity])
 
   const deleted = deletedId !== undefined && deletedId === id
   const approvals = approvalState?.id === id ? approvalState : undefined
-  return { data: !deleted && data?.room.id === id ? data : undefined, error: failure?.id === id ? failure?.message : undefined, connection, reload, updateRoom, deleted, approvals, refreshApprovals, receiveApproval }
+  return { data: !deleted && data?.room.id === id ? data : undefined, error: failure?.id === id ? failure?.message : undefined, connection, reload, updateRoom, deleted, approvals, refreshApprovals, receiveApproval, activity }
 }
 
 export function getFileMeta(token: string, { rootKind, rootId, path }: FileTarget, signal?: AbortSignal) {

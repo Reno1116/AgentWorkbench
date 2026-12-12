@@ -6,8 +6,11 @@ import { Icon } from '../Icon'
 import { Button } from '../ui/button'
 import { MessageRow, type DisplayMessage, type MessageHandlers } from './MessageRow'
 import { MessageContextMenu, type MessageMenuRequest } from './MessageContextMenu'
+import type { ActivityFeed } from '../../lib/activity-feed'
+import { ActiveRuns } from './RunActivity'
 
-function MessageList({ messages, children, history = false, roster, directory, tombstones, onForward, onQuote, onUpgrade }: MessageHandlers & {
+function MessageList({ messages, children, history = false, roster, directory, tombstones, onForward, onQuote, onUpgrade, activity }: MessageHandlers & {
+  activity?: ActivityFeed
   messages: DisplayMessage[]; children?: ReactNode; history?: boolean; roster: Member[]; directory: Map<string, Member>
   tombstones?: Record<string, MemberTombstone>
 }) {
@@ -41,8 +44,15 @@ function MessageList({ messages, children, history = false, roster, directory, t
   }
 
   function scrollToLatest() {
+    following.current = true
+    setNearBottom(true)
     const view = list.current
     if (view) view.scrollTop = view.scrollHeight
+  }
+
+  function updateFollowing(view: HTMLDivElement) {
+    following.current = view.scrollHeight - view.clientHeight - view.scrollTop < 72
+    setNearBottom(following.current)
   }
 
   useLayoutEffect(() => {
@@ -58,12 +68,15 @@ function MessageList({ messages, children, history = false, roster, directory, t
 
   let previousRound: number | undefined
   return <div className="timeline-wrap">
-    <div className="timeline" ref={list} onScroll={event => {
-      const view = event.currentTarget
-      following.current = view.scrollHeight - view.clientHeight - view.scrollTop < 72
-      setNearBottom(following.current)
-    }} aria-label={history ? '历史消息' : '房间消息'} role={history ? 'region' : 'log'}>
-      <div className="reading-width timeline-inner" ref={inner}>
+    <div className="timeline" ref={list} onScroll={event => updateFollowing(event.currentTarget)}
+      aria-label={history ? '历史消息' : '房间消息'} role={history ? 'region' : 'log'}>
+      <div className="reading-width timeline-inner" ref={inner} onClickCapture={event => {
+        // Expanding a long result is a deliberate pause to read it.
+        if (event.target instanceof Element && event.target.closest('.run-trace > summary, .run-step summary')) {
+          following.current = false
+          requestAnimationFrame(() => { if (list.current) updateFollowing(list.current) })
+        }
+      }}>
         {children}
         {visibleMessages.map(message => {
           const round = history ? message.round : undefined
@@ -77,6 +90,7 @@ function MessageList({ messages, children, history = false, roster, directory, t
               onOpenMenu={history ? undefined : openMenu} onUpgrade={history ? undefined : onUpgrade} />
           </Fragment>
         })}
+        {activity && <ActiveRuns feed={activity} directory={directory} />}
       </div>
     </div>
     {!history && <>
@@ -88,6 +102,7 @@ function MessageList({ messages, children, history = false, roster, directory, t
 }
 
 export function RoomMessages({ messages, members, allMembers, chair, seats, tombstones, children, ...handlers }: MessageHandlers & {
+  activity?: ActivityFeed
   messages: ChatMessage[]; members: Member[]; allMembers: Member[]; children?: ReactNode
   chair: Room['chair']; seats?: Room['roster']
   tombstones?: Record<string, MemberTombstone>

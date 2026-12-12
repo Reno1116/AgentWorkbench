@@ -570,7 +570,7 @@ export default function App() {
                 const { room: next } = await updateRoom(room.id, boot.token, { memberModels: { [id]: value } })
                 current.updateRoom(next)
               }} />
-            <RoomMessages key={room.id} messages={current.data.messages} members={roomDisplayMembers} allMembers={allMembers} chair={room.chair} seats={room.roster} tombstones={boot.tombstones}
+            <RoomMessages key={room.id} activity={current.activity} messages={current.data.messages} members={roomDisplayMembers} allMembers={allMembers} chair={room.chair} seats={room.roster} tombstones={boot.tombstones}
               onUpgrade={room.archived ? undefined : upgradeGalax}
               onQuote={room.archived ? undefined : (message, snippet) => quote(message, undefined, snippet)}
               onForward={room.archived ? undefined : (id, message) => quote(message, id)}>

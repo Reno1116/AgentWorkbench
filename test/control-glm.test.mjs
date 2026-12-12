@@ -71,7 +71,7 @@ async function setup(t, { fetchImpl, fixtures, secretOptions } = {}) {
     advance(ms = 2001) { now += ms; },
     async restart() { await close(); wire = await start(); },
     patch: (token, value) => wire.write(path, token, value, { method: 'PATCH' }),
-    create: token => wire.create(token, { memberIds: ['glm', 'claude-gala'], chair: 'claude-gala' }),
+    create: token => wire.create(token, { allowMemberWrite: false, memberIds: ['glm', 'claude-gala'], chair: 'claude-gala' }),
     async stream(room) {
       const stream = await readStream(wire.base, `${api}/rooms/${room.id}/events`);
       streams.add(stream);
