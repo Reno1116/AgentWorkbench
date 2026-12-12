@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <title>Gemini</title>
+  <defs>
+    <linearGradient id="spectrum" x1="18%" y1="85%" x2="75%" y2="8%">
+      <stop stop-color="#65b9ff"/>
+      <stop offset=".45" stop-color="#8392ff"/>
+      <stop offset=".77" stop-color="#c090ee"/>
+      <stop offset="1" stop-color="#f5969f"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#spectrum)" d="M12 0C13.05 7.05 16.95 10.95 24 12C16.95 13.05 13.05 16.95 12 24C10.95 16.95 7.05 13.05 0 12C7.05 10.95 10.95 7.05 12 0Z"/>
+</svg>

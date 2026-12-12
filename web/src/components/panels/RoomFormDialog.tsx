@@ -45,7 +45,7 @@ export function RosterFields({ members, roster, change, disabled, label = 'é€‰æ‹
         return <div className={`flex min-h-7 items-center gap-2 py-1${member ? '' : ' text-t2'}`} key={id}>
           <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
             <input type="checkbox" className="shrink-0 accent-accent" checked={selected} disabled={memberIds.length >= memberLimit && !selected} onChange={() => toggle(id)} />
-            <Avatar id={member?.id} accountKind={member?.accountKind} vendor={member?.vendor} src={member?.avatar} small />
+            <Avatar id={id} accountKind={member?.accountKind} vendor={member?.vendor} src={member?.avatar} small />
             <span className="min-w-0 truncate" title={name}>{name}</span><AccountBadge kind={member?.accountKind} />
             {badge ? <Badge className="ml-auto shrink-0" variant={badge.reason === 'unconfigured' ? 'warn' : 'neutral'}>{badge.label}</Badge>
               : member && <small className="ml-auto shrink-0 wb-caption text-t2" title={member.detail}>{statusText[member.status]}</small>}

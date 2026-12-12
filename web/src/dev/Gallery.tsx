@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Layers, Plus } from 'lucide-react'
+import { Icon, listIconNames } from '@/components/Icon'
+import { ModelShowcase } from './ModelShowcase'
+import './gallery.css'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -12,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { ListRow } from '@/components/ui/list-row'
 import { Progress } from '@/components/ui/progress'
 import { Segmented } from '@/components/ui/segmented'
+import { Separator } from '@/components/ui/separator'
 import { Select } from '@/components/ui/select'
 import { SettingsSection, SettingsRow } from '@/components/ui/settings-section'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,12 +31,10 @@ const colors = [
   { label: '状态', samples: ['ok', 'ok-soft', 'warn', 'warn-soft', 'danger', 'danger-soft', 'info', 'info-soft'] },
 ]
 
-const typography = [
-  ['title-lg', '15 / 20'],
-  ['title-md', '13 / 18'],
-  ['title-sm', '11 / 14'],
-  ['body', '13 / 20'],
-  ['caption', '11 / 16'],
+const typography = ['title-lg', 'title-md', 'title-sm', 'body', 'caption']
+const destinations = [
+  ['marks', '模型与房间'], ['colors', '设计基础'], ['controls', '基础控件'],
+  ['pattern-primitives', '列表与表单'], ['patterns', '浮层与空态'],
 ]
 
 const buttonVariants = ['primary', 'secondary', 'ghost', 'danger', 'outline'] as const
@@ -43,40 +45,12 @@ const dialogSizes = ['sm', 'md', 'lg'] as const
 type DialogSize = typeof dialogSizes[number]
 const segmentOptions = [{ value: 'all', label: '全部' }, { value: 'active', label: '进行中' }] as const
 
-// Tailwind excludes dev/ from source discovery. Gallery layout styles load with this module.
-const galleryStyles = `
-  .gallery {
-    min-height: 100dvh;
-    padding: var(--space-6) var(--space-4);
-    background: var(--color-canvas);
-    color: var(--color-t1);
-    font: var(--text-body--font-weight) var(--text-body)/var(--text-body--line-height) var(--font-sans);
-  }
-  .gallery .gallery-content { display: grid; gap: var(--space-6); max-width: var(--width-reading); margin-inline: auto; }
-  .gallery .gallery-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-  .gallery .gallery-heading { justify-content: space-between; border-bottom: 1px solid var(--color-line); padding-bottom: var(--space-4); }
-  .gallery .gallery-grid { display: grid; align-content: start; gap: var(--space-3); }
-  .gallery .gallery-spaced { gap: var(--space-4); }
-  .gallery .gallery-tight { gap: var(--space-2); }
-  .gallery .gallery-field, .gallery .gallery-swatch-wrap { display: grid; gap: var(--space-1); }
-  .gallery .gallery-swatch-wrap, .gallery .gallery-button-label { inline-size: calc(var(--space-5) * 4); }
-  .gallery .gallery-swatch { block-size: var(--space-6); border: 1px solid var(--color-line); border-radius: var(--radius-sm); }
-  .gallery .gallery-title-lg { font-size: var(--text-title-lg); line-height: var(--text-title-lg--line-height); font-weight: var(--text-title-lg--font-weight); }
-  .gallery .gallery-title-md { font-size: var(--text-title-md); line-height: var(--text-title-md--line-height); font-weight: var(--text-title-md--font-weight); }
-  .gallery .gallery-title-sm { font-size: var(--text-title-sm); line-height: var(--text-title-sm--line-height); font-weight: var(--text-title-sm--font-weight); letter-spacing: var(--text-title-sm--letter-spacing); }
-  .gallery .gallery-caption, .gallery .gallery-swatch-wrap { font-size: var(--text-caption); line-height: var(--text-caption--line-height); font-weight: var(--text-caption--font-weight); }
-  .gallery .gallery-muted { color: var(--color-t2); }
-  .gallery .gallery-mono { font-family: var(--font-mono); }
-  .gallery .gallery-measure { align-items: baseline; justify-content: space-between; }
-  .gallery .gallery-skeleton { block-size: var(--space-6); }
-  .gallery .gallery-drawer { position: fixed; gap: var(--space-3); padding: var(--space-4); }
-  .gallery .gallery-drawer-close { align-self: flex-start; }
-  @media (min-width: 40rem) {
-    .gallery .gallery-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-`
-
-export function Gallery() {
+export function Gallery({ comparisonLink }: { comparisonLink?: string } = {}) {
+  const [action, setAction] = useState('点击按钮查看反馈')
+  const [workspace, setWorkspace] = useState('')
+  const [iconSize, setIconSize] = useState('20')
+  const tokens = getComputedStyle(document.documentElement)
+  const measure = (key: string) => tokens.getPropertyValue('--' + key).trim()
   const [dialogSize, setDialogSize] = useState<DialogSize | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [segment, setSegment] = useState<'all' | 'active'>('all')
@@ -84,16 +58,21 @@ export function Gallery() {
   const [selectedRow, setSelectedRow] = useState('second')
 
   return <TooltipProvider>
-    <style>{galleryStyles}</style>
     <main className="gallery">
+      <header className="gallery-top">
+        <div className="gallery-row"><Layers size={21} /><strong>AgentWorkbench</strong><Separator orientation="vertical" />界面规范</div>
+        <nav aria-label="样板目录">{destinations.map(([id, name]) => <a key={id} href={'#gallery-' + id}>{name}</a>)}</nav>
+        <Button asChild variant="ghost"><a href={comparisonLink || '/'}>{comparisonLink ? '对比旧方案' : '返回工作台'}</a></Button>
+      </header>
       <div className="gallery-content">
-        <header className="gallery-heading gallery-row">
-          <h1 className="gallery-title-lg">工作台原语总览</h1>
-          <Button asChild variant="ghost"><a href="/">返回工作台</a></Button>
-        </header>
+        <div className="gallery-heading gallery-row">
+          <h1>雾蓝 <span>·</span> 紧凑</h1>
+          <span className="gallery-caption gallery-muted">消息 30 px　/　成员 20 px　/　已读 16 px</span>
+        </div>
+        <ModelShowcase />
 
         <section className="gallery-grid" aria-labelledby="gallery-colors">
-          <h2 id="gallery-colors" className="gallery-title-lg">Color Tokens</h2>
+          <h2 id="gallery-colors" className="gallery-title-lg">色彩系统</h2>
           <Card className="gallery-grid gallery-spaced">
             {colors.map(({ label, samples }) => <div key={label} className="gallery-grid gallery-tight">
               <h3 className="gallery-title-sm gallery-muted">{label}</h3>
@@ -101,6 +80,7 @@ export function Gallery() {
                 {samples.map(name => <li key={name} className="gallery-swatch-wrap">
                   <span className="gallery-swatch" style={{ backgroundColor: `var(--color-${name})` }} />
                   <span className="gallery-mono gallery-muted">{name}</span>
+                  <code>{measure('color-' + name)}</code>
                 </li>)}
               </ul>
             </div>)}
@@ -108,14 +88,14 @@ export function Gallery() {
         </section>
 
         <section className="gallery-grid" aria-labelledby="gallery-typography">
-          <h2 id="gallery-typography" className="gallery-title-lg">Typography</h2>
+          <h2 id="gallery-typography" className="gallery-title-lg">文字与尺寸</h2>
           <div className="gallery-grid gallery-columns">
             <Card className="gallery-grid gallery-tight">
               <h3 className="gallery-title-md">固定 UI 字号</h3>
-              {typography.map(([name, measure]) => <div key={name} className="gallery-row gallery-measure">
+              {typography.map(name => <div key={name} className="gallery-row gallery-measure">
                 <span style={{ fontSize: `var(--text-${name})`, lineHeight: `var(--text-${name}--line-height)`,
                   fontWeight: `var(--text-${name}--font-weight)`, letterSpacing: `var(--text-${name}--letter-spacing, normal)` }}>{name}</span>
-                <span className="gallery-mono gallery-caption gallery-muted">{measure} px</span>
+                <span className="gallery-mono gallery-caption gallery-muted">{measure('text-' + name)} / {measure('text-' + name + '--line-height')}</span>
               </div>)}
             </Card>
             <Card className="gallery-grid gallery-tight">
@@ -124,17 +104,30 @@ export function Gallery() {
                 <h1>阅读区标题</h1>
                 <p>正文跟随外观设置，支持 <code>行内代码</code>。</p>
               </div>
+              <Separator />
+              <span>间距　{Array.from({ length: 8 }, (_, i) => measure('space-' + (i + 1))).join(' · ')}</span>
+              <span>圆角　{['sm', 'md', 'lg'].map(s => measure('radius-' + s)).join(' · ')}</span>
             </Card>
           </div>
+          <div className="gallery-row gallery-between">
+            <h3 className="gallery-title-md">功能图标</h3>
+            <Segmented label="功能图标尺寸" value={iconSize} onChange={setIconSize}
+              options={['16', '20', '24'].map(value => ({ value, label: value + ' px' }))} />
+          </div>
+          <Card className="gallery-icons">
+            {listIconNames().map(name => <div key={name}><Icon name={name} size={Number(iconSize)} /><code>{name}</code></div>)}
+          </Card>
         </section>
 
         <section className="gallery-grid" aria-labelledby="gallery-controls">
-          <h2 id="gallery-controls" className="gallery-title-lg">Controls</h2>
+          <h2 id="gallery-controls" className="gallery-title-lg">基础控件</h2>
           <Card className="gallery-grid">
-            <h3 className="gallery-title-md">Button</h3>
+            <div className="gallery-row gallery-between"><h3 className="gallery-title-md">按钮 · Button</h3>
+              <span role="status" className="gallery-caption gallery-muted">{action}</span></div>
             {buttonVariants.map(variant => <div key={variant} className="gallery-row">
               <span className="gallery-button-label gallery-mono gallery-caption gallery-muted">{variant}</span>
-              {buttonSizes.map(size => <Button key={size} variant={variant} size={size} aria-label={variant + ' ' + size}>
+              {buttonSizes.map(size => <Button key={size} variant={variant} size={size} aria-label={variant + ' ' + size}
+                onClick={() => setAction('已点击 ' + variant + ' / ' + size)}>
                 {size === 'icon' ? <Plus size={15} strokeWidth={1.5} /> : size}
               </Button>)}
               <Button variant={variant} disabled>禁用</Button>
@@ -171,7 +164,7 @@ export function Gallery() {
         </section>
 
         <section className="gallery-grid" aria-labelledby="gallery-pattern-primitives">
-          <h2 id="gallery-pattern-primitives" className="gallery-title-lg">Pattern Primitives</h2>
+          <h2 id="gallery-pattern-primitives" className="gallery-title-lg">列表与表单</h2>
           <div className="gallery-grid gallery-columns">
             <Card className="gallery-grid">
               <h3 className="gallery-title-md">Select / Field</h3>
@@ -181,9 +174,11 @@ export function Gallery() {
                   <option>English</option>
                 </Select>
               </Field>
-              <Field label="工作区 · sm" htmlFor="gallery-workspace" error="请选择工作区">
-                <Select id="gallery-workspace" size="sm" aria-invalid="true" aria-describedby="gallery-workspace-error">
+              <Field label="工作区 · sm" htmlFor="gallery-workspace" error={!workspace && '请选择工作区'}>
+                <Select id="gallery-workspace" size="sm" aria-invalid={!workspace} value={workspace} onChange={e => setWorkspace(e.target.value)}
+                  aria-describedby={workspace ? undefined : 'gallery-workspace-error'}>
                   <option value="">请选择</option>
+                  <option value="local">示例工作区</option>
                   <option value="demo">示例工作区</option>
                 </Select>
               </Field>
@@ -222,7 +217,7 @@ export function Gallery() {
         </section>
 
         <section className="gallery-grid" aria-labelledby="gallery-patterns">
-          <h2 id="gallery-patterns" className="gallery-title-lg">Containers &amp; Patterns</h2>
+          <h2 id="gallery-patterns" className="gallery-title-lg">浮层与空态</h2>
           <Card className="gallery-row">
             <h3 className="gallery-title-md">Card</h3>
             {dialogSizes.map(size => <Button key={size} onClick={() => setDialogSize(size)}>Dialog {size}</Button>)}

@@ -58,10 +58,11 @@ export function RoomHeader({ room, chair, members, running, runningMembers, awai
           <Button type="button" size="sm" variant="ghost" disabled={Boolean(pending)} onClick={closeModels}>关闭</Button>
         </div>
         <div className="divide-y divide-line">
-          {members.map(member => <div key={member.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-start gap-2 py-2">
+          {members.map(member => <div key={member.id} className="grid min-w-0 grid-cols-1 items-start gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <div className="flex min-h-8 min-w-0 items-center gap-2">
               <Avatar id={member.id} accountKind={member.accountKind} vendor={member.vendor} src={member.avatar} small />
               <span className="truncate wb-title-md" title={memberName(member)}>{memberName(member)}</span>
+              <AccountBadge kind={member.accountKind} />
             </div>
             <div className="grid min-w-0 gap-1">
               <ModelEffortFields member={member}

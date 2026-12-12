@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>Galax</title>
+  <defs>
+    <linearGradient id="ink" x1="8%" y1="0%" x2="86%" y2="100%">
+      <stop stop-color="#6edfff"/>
+      <stop offset=".55" stop-color="#a98eff"/>
+      <stop offset="1" stop-color="#ff91ce"/>
+    </linearGradient>
+  </defs>
+  <path d="M16.5 5H7a4.5 4.5 0 0 0-4.5 4.5v13A4.5 4.5 0 0 0 7 27h18a4.5 4.5 0 0 0 4.5-4.5V14" stroke="url(#ink)" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M12 11.7c0-.9.8-1.5 1.7-1l8.1 4.9c.8.5.8 1.5 0 2l-8.1 4.9c-.9.5-1.7-.1-1.7-1z" fill="#b2a1ff"/>
+  <path fill="#f8bdff" d="M24.4.2C25.1 4 27 6 31 6.6c-4 .7-5.9 2.6-6.6 6.5-.7-3.9-2.6-5.8-6.5-6.5C21.8 6 23.7 4 24.4.2Z"/>
+</svg>

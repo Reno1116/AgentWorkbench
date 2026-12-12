@@ -1,14 +1,9 @@
-import claude from '../assets/claude.svg'
-import codex from '../assets/codex.svg'
-import deepseek from '../assets/deepseek.svg'
-import gemini from '../assets/gemini-cli.svg'
 import { defaultAvatar } from '../lib/avatars'
 import type { Member, MemberStatus } from '../types'
 import { Icon } from './Icon'
 import { Badge } from './ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
-const marks = new Map(Object.entries({ claude, codex, deepseek, gemini }))
 export const statusText: Record<MemberStatus, string> = {
   idle: '空闲', working: '进行中', awaiting: '等待执行', error: '失败', offline: '离线', disabled: '已停用', missing: '未安装',
 }
@@ -25,10 +20,9 @@ export function Avatar({ id, accountKind, vendor, small = false, src }: {
   id?: string; accountKind?: Member['accountKind']; vendor?: string; small?: boolean; src?: string
 }) {
   const image = src || defaultAvatar({ id, accountKind, vendor })
-  const mark = marks.get(vendor ?? '')
-  return <span className={`avatar${small ? ' avatar-small' : ''} bg-hover text-t2`} data-vendor={vendor} aria-hidden="true">
-    {image ? <img src={image} alt="" className="h-full w-full object-cover" draggable={false} />
-      : mark ? <img src={mark} alt="" draggable={false} /> : <Icon name={vendor === 'gateway' ? 'gateway' : 'members'} size={small ? 13 : 17} />}
+  return <span className={`avatar${small ? ' avatar-small' : ''}`} data-vendor={vendor} aria-hidden="true">
+    {image ? <img src={image} alt="" className={src ? 'avatar-custom' : undefined} draggable={false} />
+      : <Icon name="members" />}
   </span>
 }
 
