@@ -235,6 +235,7 @@ export type ChangeRecord = {
     round: number; reviewerId: string | null; verdict: 'pass' | 'block' | null
     blockers: { file: string; line: number; message: string }[]; reason?: string; at: string
   }
+  limitReason?: string; patchBytes?: number
   baseSha?: string; files?: ChangeFile[]; added?: number; removed?: number; truncated?: boolean
   auto?: boolean; verify?: { ok: boolean; ms?: number; reason?: string }; revertedAt?: string
   autoMergeReason?: string

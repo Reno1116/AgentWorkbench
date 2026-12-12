@@ -328,7 +328,7 @@ test('删除目录时保留 ignored 子树和必要的父目录', t => {
   assert.equal(fs.readFileSync(join(nested, '.agentdialogue', 'keep'), 'utf8'), 'metadata');
 });
 
-for (const [name, revision] of [['清空', 'original\n'], ['超限', 'x'.repeat(1_100_000) + '\n']]) {
+for (const [name, revision] of [['清空', 'original\n'], ['超限', 'x'.repeat(51 * 1024 * 1024) + '\n']]) {
   test(`非 Git 返修${name}后人工合入上一版预览`, async t => {
     const { dir, projectRoot } = fixture(t);
     const worktreeRoot = join(dir, 'isolated');
@@ -343,9 +343,11 @@ for (const [name, revision] of [['清空', 'original\n'], ['超限', 'x'.repeat(
     fs.writeFileSync(original, 'original\n');
     const ctx = await changes.prepare({ roomId, projectId: 'demo', projectRoot, memberId });
     const staged = join(ctx.worktreePath, 'edit.txt');
-    fs.writeFileSync(staged, 'first preview\n');
+    const firstText = 'first preview\n'.repeat(700_000);
+    fs.writeFileSync(staged, firstText);
     const first = await changes.finalize(ctx, { review: {} });
     const preview = changes.readDiff(roomId, first.changeId);
+    assert.equal(preview.truncated, true);
     const revising = await changes.revise(first.changeId, { roomId, memberId });
     fs.writeFileSync(staged, revision);
     const fallback = await changes.finalize(revising, { review: {} });
@@ -358,6 +360,6 @@ for (const [name, revision] of [['清空', 'original\n'], ['超限', 'x'.repeat(
     await assert.rejects(changes.decide(decision), { statusCode: 409, code: 'CONFLICT' });
     fs.writeFileSync(manifest, saved);
     assert.equal((await changes.decide(decision)).status, 'applied');
-    assert.equal(fs.readFileSync(original, 'utf8'), 'first preview\n');
+    assert.equal(fs.readFileSync(original, 'utf8') === firstText, true);
   });
 }
