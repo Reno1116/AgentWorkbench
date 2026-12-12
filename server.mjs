@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createGateStore, GateError } from './lib/gates.mjs';
 import { createIntelligence, readNightshiftRuns } from './lib/intelligence.mjs';
 import { snapshot } from './lib/records.mjs';
-import { createAdapters, createQuotaService, readLocalQuotaAccounts } from './lib/quotas.mjs';
+import { ACCOUNT_META, createAdapters, createQuotaService, readLocalQuotaAccounts } from './lib/quotas.mjs';
 import { buildWorkflows } from './lib/workflows.mjs';
 import { createControlRouter, serveWorkbench } from './lib/control/router.mjs';
 
@@ -105,7 +105,15 @@ export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(
       }
       const url=new URL(req.url,'http://'+req.headers.host),path=url.pathname;
       if(path==='/api/health') return json(200,{app:'agent-dialogue',version:APP_VERSION});
-      if(path==='/api/quotas') return json(200,await quotas.get({force:url.searchParams.get('refresh')==='1'}));
+      if (path === '/api/quotas') {
+        const ids = url.searchParams.getAll('id');
+        if (ids.length > 1 || (ids.length && !ACCOUNT_META.some(meta => meta.id === ids[0]))) {
+          return json(400, { error: '无效的额度账号' });
+        }
+        const options = { force: url.searchParams.get('refresh') === '1' };
+        if (ids.length) options.id = ids[0];
+        return json(200, await quotas.get(options));
+      }
       if(path==='/api/workflows') return json(200,workflows());
       if (path === '/api/model-gates') return json(200, gates.getState());
       if (path === '/api/overview') {

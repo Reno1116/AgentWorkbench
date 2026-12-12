@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "AgentWorkbench · 公司专享额度",
+  "description": "在本机工作台刷新时，从已登录的公司门户读取通用与专享额度。",
+  "version": "1.0.0",
+  "host_permissions": ["http://litellm.wckj.com/*"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1/*", "http://localhost/*"],
+      "include_globs": ["http://127.0.0.1:4520/*", "http://localhost:4520/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://litellm.wckj.com/portal/*"],
+      "include_globs": ["http://litellm.wckj.com/portal/?tab=access"],
+      "js": ["portal.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

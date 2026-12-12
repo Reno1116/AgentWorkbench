@@ -213,6 +213,12 @@ export type ChatMessage = {
 export type QuotaAccount = {
   id: string
   status?: string
+  updatedAt?: string | null
+  maxAgeSeconds?: number
+  reserveFloor?: number
+  mode?: 'local' | 'remote' | 'snapshot'
+  available?: boolean
+  balances?: { currency: string; total: string | null }[]
   message?: string
   missing?: string[]
   windows?: { id: string; label: string; minutes: number; remainingPercent: number | null; resetsAt?: string | null }[]

@@ -25,7 +25,7 @@ test('cache shares in-flight requests, marks stale timestamps and preserves old 
   const service=createQuotaService({adapters,now:()=>now});
   const a=service.get(),b=service.get({force:true});release();assert.deepEqual(await a,await b);assert.equal(calls,5);
   await service.get({force:true});assert.equal(calls,5);
-  now+=61000;fail=true;let state=await service.get();assert.equal(calls,10);
+  now+=301000;fail=true;let state=await service.get();assert.equal(calls,10);
   const deepseek=value=>value.accounts.find(a=>a.id==='deepseek');
   assert.equal(deepseek(state).status,'error');assert.equal(deepseek(state).balances[0].total,'5.00');assert.equal(state.accounts.find(a=>a.id==='codex').status,'ready');
   now+=610000;state=await service.get();assert.equal(deepseek(state).status,'error');
@@ -46,7 +46,7 @@ test('a newly present but broken source does not keep the old not-configured ins
   const service=createQuotaService({now:()=>now,adapters:Object.fromEntries(ACCOUNT_META.map(m=>[m.id,async()=>{throw new QuotaError(code);}]))});
   const personal=value=>value.accounts.find(a=>a.id==='claude-me');
   assert.ok(personal(await service.get()).missing.length>0);
-  now+=60001;code='format';const value=personal(await service.get());
+  now+=300001;code='format';const value=personal(await service.get());
   assert.equal(value.status,'error');assert.deepEqual(value.missing,[]);
 });
 test('five accounts in fixed order; dedicated company quota stays unconfigured with an explanation, never an invented number',async()=>{
