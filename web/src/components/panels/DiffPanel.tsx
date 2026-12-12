@@ -197,7 +197,11 @@ export function DiffPanel({ room, relay, actions, pendingChanges, recentChanges,
             <span className="min-w-0 wrap-anywhere">{file.path}</span><Counts added={file.added} removed={file.removed} />
           </li>)}
         </ul>
-        {canPreview ? <details key={viewKey} onToggle={event => { if (event.currentTarget.open) void loadPreview() }}>
+        {status === 'too_large' ? <p className="wb-caption text-warn wrap-anywhere">
+          {selected.limitReason
+            ? `${selected.limitReason}。无法直接合入。请在临时工作区按编号 ${selected.changeId} 找回改动并拆分。删除会话会清理该目录。`
+            : '旧记录未保存完整补丁，无法直接合入。请从原会话找回改动。'}
+        </p> : canPreview ? <details key={viewKey} onToggle={event => { if (event.currentTarget.open) void loadPreview() }}>
           <summary className="w-fit wb-caption text-accent-hi">查看 Diff</summary>
           {loading && <p role="status" className="wb-caption text-t2">加载中…</p>}
           {previewError && <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -205,7 +209,7 @@ export function DiffPanel({ room, relay, actions, pendingChanges, recentChanges,
             <Button size="sm" onClick={() => void loadPreview()}>重试</Button>
           </div>}
           {preview && <>
-            {preview.truncated && <p className="wb-caption text-warn">预览已截断（超过 512 KiB），应用时使用完整补丁</p>}
+            {preview.truncated && <p className="wb-caption text-warn">仅预览前 512 KiB，合入时使用完整补丁{selected.patchBytes ? `（${(selected.patchBytes / 1048576).toFixed(2)} MiB）` : null}</p>}
             <DiffText diff={preview.diff} />
           </>}
         </details> : <p className="wb-caption text-t2">当前状态无法预览补丁</p>}

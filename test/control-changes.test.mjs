@@ -269,7 +269,7 @@ test('空改动只写系统消息，清理工作树且无持久化变更', async
 });
 
 test('预览按 512 KiB 截断，应用仍使用完整文本和二进制补丁', async t => {
-  const content = 'text line\n'.repeat(60_000);
+  const content = 'text line\n'.repeat(230_000);
   const binary = Buffer.from([0, 255, 65, 128, 10]);
   const ws = await setup(t, { respond: async ctx => {
     await writeFile(join(ctx.project, 'large.txt'), content);
@@ -308,23 +308,33 @@ test('Claude 写模式将工作树传给包装器，声明路径边界且不续�
   assert.deepEqual(events.map(event => [event.type, event.text]), [['message', 'fixture']]);
 });
 
-test('大于 1 MiB、超过进程缓冲区或超过 200 个文件的变更均为 too_large', async t => {
+test('超过 50 MiB 或 200 个文件保留现场，不允许直接合入', async t => {
   const ws = await setup(t, { respond: async ctx => {
     if (ctx.text.includes('文件数')) {
       await Promise.all(Array.from({ length: 201 }, (_, i) => writeFile(join(ctx.project, `file-${i}.txt`), 'x\n')));
       return;
     }
-    const lines = ctx.text.includes('缓冲区') ? 230_000 : 110_000;
-    await writeFile(join(ctx.project, 'large.txt'), 'text line\n'.repeat(lines));
+    const size = ctx.text.includes('缓冲区') ? 65 : 51;
+    await writeFile(join(ctx.project, 'large.txt'), 'x'.repeat(size * 1024 * 1024));
   } });
   const room = await ws.room();
-  for (const text of ['补丁大小', '缓冲区', '文件数']) {
+  const trees = [];
+  for (const [text, reason] of [['补丁大小', /51\.00.*50 MiB/], ['文件数', /201.*200/], ['缓冲区', /64 MiB/]]) {
     const change = await ws.draft(room, { ...writeRequest, text: `@claude-me ${text}` });
     assert.equal(change.status, 'too_large');
     assert.equal(change.truncated, true);
-    await assert.rejects(stat((await ws.record(change.changeId)).worktreePath), { code: 'ENOENT' });
+    assert.match(change.limitReason, reason);
+    const tree = (await ws.record(change.changeId)).worktreePath;
+    trees.push(tree);
+    assert.ok((await stat(join(tree, text === '文件数' ? 'file-200.txt' : 'large.txt'))).isFile());
+    await expectCode(await ws.decide(room, change.changeId, 'apply'), 409, 'CHANGE_NOT_AWAITING');
     await assert.rejects(stat(join(ws.control, 'changes', `${change.changeId}.patch`)), { code: 'ENOENT' });
   }
+  await ws.restart();
+  assert.equal((await ws.detail(room)).changes.filter(c => c.status === 'too_large').length, 3);
+  for (const tree of trees) assert.ok((await stat(tree)).isDirectory());
+  assert.equal((await ws.remove(room)).status, 200);
+  for (const tree of trees) await assert.rejects(stat(tree), { code: 'ENOENT' });
   assert.equal(await git(ws.root, 'status', '--porcelain'), '');
 });
 
