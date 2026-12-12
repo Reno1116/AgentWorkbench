@@ -169,7 +169,29 @@ export type GalaxQuota =
     rateLimit: { used: number; limit: number; windowSeconds: number }
   }
 
+export type ActivityStep = {
+  kind: 'text' | 'thinking' | 'tool'
+  text?: string
+  label?: string
+  detail?: string
+  id?: string
+  elapsedMs: number
+  endMs?: number
+  failed?: boolean
+}
+
+export type RunActivity = {
+  runId: string
+  memberId: string
+  memberLabel: string
+  startedAt: string
+  steps: ActivityStep[]
+  closed?: boolean
+}
+
 export type ChatMessage = {
+  runId?: string
+  steps?: ActivityStep[]
   attachments?: MessageAttachment[]
   galax?: GalaxResult
   id: string

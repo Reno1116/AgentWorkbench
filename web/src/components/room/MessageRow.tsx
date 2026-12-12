@@ -8,8 +8,10 @@ import { Badge } from '../ui/badge'
 import { MessageActions } from './MessageActions'
 import { GalaxArtifactCard } from './GalaxArtifactCard'
 import type { MessageMenuRequest } from './MessageContextMenu'
+import { CompletedSteps } from './RunActivity'
 
 export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId' | 'galax' | 'attachments'> & {
+  steps?: ChatMessage['steps']
   at: string | null; kind?: string; from?: string; to?: string; member?: Member
   round?: number; timeLabel?: string; vendor?: string; roomRole?: string
   authorLabel?: string; memberRemoved?: boolean
@@ -96,7 +98,7 @@ export function MessageRow({ message, quoted, roster, directory, tombstones, his
   const replyId = useId()
   function openMenu(event: MouseEvent<HTMLElement>) {
     if (!onOpenMenu || event.defaultPrevented || !(event.target instanceof Element)) return
-    if (event.target.closest('input, textarea, [contenteditable], [data-aw-file]')) return
+    if (event.target.closest('input, textarea, [contenteditable], [data-aw-file], .run-trace')) return
 
     const selection = window.getSelection()
     const rawSelection = selection?.toString() ?? ''
@@ -147,6 +149,7 @@ export function MessageRow({ message, quoted, roster, directory, tombstones, his
         <MessageActions variant="byline" {...actions} />
       </div>
       <div className="message-body">
+        {!!message.steps?.length && <CompletedSteps steps={message.steps} />}
         {quoted && <div className="message-reference"><Icon name="reply" size={15} /><span>{quoted.text}</span></div>}
         {message.role === 'user' && !history ? <div className="plain-message markdown"><FileText text={message.text} /></div>
           : <div id={replyId} className={collapsed ? 'message-preview' : undefined} inert={collapsed}>
