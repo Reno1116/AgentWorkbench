@@ -203,16 +203,18 @@
   .composer-dock { flex: none; position: relative; padding-block: 4px 12px; }
   :is(.timeline, .conversation-heading, .composer-dock, .todo-bar) { padding-inline: clamp(16px, 2.5vw, 40px); }
   .composer { position: relative; background: var(--color-sunken); border: 1px solid var(--color-line); border-radius: var(--radius-md); }
-  .composer-recipient { display: flex; align-items: center; gap: 8px; padding: 4px 8px 0; color: var(--color-t2); font-size: 11px; line-height: 16px; }
-  .composer-recipient strong { color: var(--color-t1); font-weight: 600; }
+  .composer-recipient-tag { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-t2); font-size: 11px; line-height: 16px; }
   .composer[data-mode='interject'] { border-inline-start-color: var(--color-warn); }
   .composer:focus-within { border-color: var(--color-accent); }
   .composer textarea { display: block; width: 100%; min-height: calc(var(--aw-fs-body) * 22 / 14 + 12px); max-height: 132px; resize: none; padding: 6px 8px; overflow-x: hidden; overflow-y: auto; border: 0; background: transparent; font-size: var(--aw-fs-body); line-height: calc(var(--aw-fs-body) * 22 / 14); color: var(--aw-c-body); }
   .composer textarea:focus-visible { outline: none; }
   .composer textarea::placeholder { color: var(--aw-c-muted); }
-  .composer-actions { display: flex; align-items: center; gap: 8px; padding: 0 8px 4px; }
-  .composer-keys { min-width: 0; margin-left: auto; color: var(--color-t2); font-size: 11px; line-height: 16px; white-space: nowrap; }
-  .composer-keys kbd + kbd { margin-left: 5px; }
+  .composer-actions { container-type: inline-size; display: flex; align-items: center; gap: 8px; padding: 0 8px 4px; }
+  .composer-keys { flex-shrink: 4; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: auto; color: var(--color-t2); font-size: 11px; line-height: 16px; white-space: nowrap; }
+  .composer-keys > span { margin-left: 5px; }
+  @container (width < 600px) {
+    .composer-keys > span { display: none; }
+  }
   .composer-quote { display: flex; align-items: center; gap: 7px; color: var(--color-t2); font-size: 11px; line-height: 16px; padding: 3px 8px 3px 12px; border-bottom: 1px solid var(--color-line); }
   .composer-quote span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mention-trigger span { font: 600 15px/20px var(--font-mono); }
@@ -237,6 +239,7 @@
   .chat-mention-keys kbd:not(:first-child) { margin-left: 7px; }
 
   @media (width <= 560px) {
+    .composer-actions { flex-wrap: wrap; }
     .composer-keys { display: none; }
   }
 

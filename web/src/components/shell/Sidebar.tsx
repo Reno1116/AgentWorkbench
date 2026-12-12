@@ -149,10 +149,10 @@ export function Sidebar({ projects, project, selectProject, expanded, toggleProj
       <label htmlFor={archivedSwitchId} className="cursor-pointer select-none">显示已归档会话</label>
       <Switch id={archivedSwitchId} checked={showArchived} onCheckedChange={toggleShowArchived} />
     </div>
+    <QuotaFooter />
     <div className="flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2 wb-caption text-t2">
       <a className="hover:text-t1" href="https://github.com/Reno1116/AgentWorkbench" target="_blank" rel="noreferrer">powered by 神说要有光</a>
       <span className="tabular-nums">v{pkg.version}</span>
     </div>
-    <QuotaFooter />
   </nav>
 }
