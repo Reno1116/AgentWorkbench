@@ -37,7 +37,7 @@ test('room state, sessions and SSE replay survive restarting the control plane',
   const workspace = await setup(t);
   const { wire, directory } = workspace;
   const { token } = await wire.bootstrap();
-  const room = await wire.create(token);
+  const room = await wire.create(token, { allowMemberWrite: false });
   const events = await workspace.stream(room);
   assert.equal((await events.next()).event, 'hello');
   const result = await wire.write(`/rooms/${room.id}/messages`, token, { text: '@codex-me 敏感审计正文样例' });
@@ -206,8 +206,8 @@ test('room deletion protects queued work even when the room has no running membe
 test('deleting an idle room purges all its sessions and closes each SSE subscriber', async t => {
   const { wire, directory, stream } = await setup(t);
   const { token } = await wire.bootstrap();
-  const room = await wire.create(token, { memberIds: ['claude-gala', 'codex-me', 'deepseek'] });
-  const keep = await wire.create(token, { title: '另一间房' });
+  const room = await wire.create(token, { memberIds: ['claude-gala', 'codex-me', 'deepseek'], allowMemberWrite: false });
+  const keep = await wire.create(token, { title: '另一间房', allowMemberWrite: false });
   const path = `/rooms/${room.id}`;
   const events = await stream(room);
   assert.equal((await events.next()).event, 'hello');
