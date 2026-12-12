@@ -3,7 +3,7 @@
   "lib/control/changes.mjs": 857,
   "lib/control/policy/hardblock.mjs": 610,
   "lib/control/providers.mjs": 598,
-  "lib/control/rooms.mjs": 1660,
+  "lib/control/rooms.mjs": 1465,
   "lib/control/router.mjs": 593,
   "web/src/App.tsx": 634,
   "web/src/api.ts": 434,
