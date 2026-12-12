@@ -71,6 +71,7 @@
 | 表单下拉 | 用原生 `Select` 选择表单值，默认 `md` 32px，紧凑场景用 `sm` 28px |
 | 字段标签与反馈 | 用 `Field` 组合标签、控件和提示，错误优先显示。用 `htmlFor` 关联控件 ID，控件用 `aria-describedby` 引用当前生效的 `{id}-hint` 或 `{id}-error`，并自行设置必填和无效状态 |
 | 设置分组 | 用 `SettingsSection / SettingsRow` 归组相关设置，控件放右栏，复合控件放行内下方全宽区 |
+| 面板内可折叠分组 | 用 `CollapsibleCard`，默认展开，收起时显示 `summary` 并卸载正文。需保留正文状态时用 `keepMounted`。独立操作放在 `action`，不要嵌入标题按钮。跨房间记忆用固定的 `storageKey`（存入 `wb.card.<storageKey>`），受控时由 `open` 和 `onOpenChange` 管理。勿用于导航、分步表单或替代弹窗 |
 | 列表项 | 用 `ListRow` 组合图标、主副标题和尾部内容。有 `onClick` 时整行是按钮，尾部只放静态内容。尾部需要独立交互时省略 `onClick` |
 | 行内状态 | 用 `StatusPill` 显示简短状态，默认 `soft` 带浅底和状态点，`plain` 用于只需状态色的场景 |
 | 浮层操作与提示 | 操作菜单用 `DropdownMenu`，悬停和聚焦提示用 `Tooltip` |
