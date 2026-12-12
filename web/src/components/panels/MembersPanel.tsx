@@ -40,7 +40,7 @@ export function MembersPanel({ members, room, tombstones, accounts, stop, refres
           const name = memberName(member, tombstones?.[id]?.label ?? id)
           const badge = memberBadgeState(member)
           return <li className={`flex min-h-8 items-center gap-2 py-1${member ? '' : ' text-t2'}`} key={id}>
-            <Avatar id={member?.id} accountKind={member?.accountKind} vendor={member?.vendor} src={member?.avatar} small />
+            <Avatar id={id} accountKind={member?.accountKind} vendor={member?.vendor} src={member?.avatar} small />
             <div className="flex min-w-0 flex-1 items-center gap-1">
               <strong className="truncate wb-title-md" title={name}>{name}</strong>
               <AccountBadge kind={member?.accountKind} />

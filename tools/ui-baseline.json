@@ -25,7 +25,7 @@
     "raw-form-control": 2
   },
   "web/src/components/room/Composer.tsx": {
-    "raw-button": 3,
+    "raw-button": 1,
     "raw-form-control": 1
   },
   "web/src/components/room/FileContextMenu.tsx": {

@@ -24,6 +24,10 @@ const paths: Record<string, ReactNode> = {
   reply: <path d="M10 7 5 12l5 5m-5-5h9a5 5 0 0 1 5 5"/>,
 }
 
+export function listIconNames() {
+  return Object.keys(paths)
+}
+
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }

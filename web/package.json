@@ -4,6 +4,7 @@
   "version": "0.1.2",
   "type": "module",
   "scripts": {
+    "gallery": "vite --host 127.0.0.1 --open /?gallery=1",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {

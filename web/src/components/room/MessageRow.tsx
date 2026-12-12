@@ -133,7 +133,7 @@ export function MessageRow({ message, quoted, roster, directory, tombstones, his
   const collapsed = foldable && !expanded
 
   return <article {...menuProps} className={`message message-${message.role}`} data-vendor={message.member?.vendor ?? message.vendor}>
-    {message.role === 'member' && <Avatar id={message.member?.id ?? message.memberId} accountKind={message.member?.accountKind} vendor={message.member?.vendor} src={message.member?.avatar} />}
+    {message.role === 'member' && <Avatar id={message.member?.id ?? message.memberId} accountKind={message.member?.accountKind} vendor={message.member?.vendor ?? message.vendor} src={message.member?.avatar} />}
     <div className="message-content">
       <div className="message-byline">
         <strong>{message.authorLabel || message.member?.displayName || message.from || memberName(message.member) || (history && message.role === 'member' ? '回复' : '你')}</strong>

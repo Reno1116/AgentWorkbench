@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { GalaxCapabilities, GalaxOptions, GalaxSendOptions, Room } from '../../types'
+import { Avatar } from '../Identity'
 import { galaxTabs } from '../room/GalaxTray'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -139,7 +140,9 @@ export function GalaxStudioDrawer({ open, onOpenChange, initial, capabilities, r
   return createPortal(<Drawer open={open} onDismiss={() => { if (!submitting.current) onOpenChange(false) }}
     className="fixed" aria-labelledby={`${id}-title`}>
     <header className="flex items-center justify-between gap-2 border-b border-line p-3">
-      <h2 id={`${id}-title`} className="text-title-lg">Galax 多模态工作台</h2>
+      <h2 id={`${id}-title`} className="flex items-center gap-2 text-title-lg">
+        <Avatar id="galax" small />Galax 多模态工作台
+      </h2>
       <Button size="sm" variant="ghost" data-drawer-focus disabled={sending} onClick={() => onOpenChange(false)}>关闭</Button>
     </header>
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">

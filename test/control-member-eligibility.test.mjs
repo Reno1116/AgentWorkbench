@@ -9,6 +9,7 @@ const web = fileURLToPath(new URL('../web/', import.meta.url))
 const vite = await createServer({
   configFile: false,
   root: web,
+  build: { assetsInlineLimit: 0 }, // Keep SVG URLs as in web/vite.config.ts.
   optimizeDeps: { noDiscovery: true },
   resolve: { alias: { '@': fileURLToPath(new URL('../web/src', import.meta.url)) } },
   server: { middlewareMode: true, hmr: false, watch: null, ws: false },
@@ -96,4 +97,33 @@ test('room forms, sidebar and settings show the roster appropriate to each view'
   const settings = render(RosterFields, { members, roster: { memberIds: ['disabled', 'unconfigured'], chair: 'disabled' } })
   assert.equal(candidateCount(settings), members.length)
   assert.match(settings, /<option value="disabled" selected="">停用渠道<\/option>/)
+})
+
+test('room settings and member lists keep built-in marks when only a saved ID remains', async () => {
+  const { RosterFields } = await vite.ssrLoadModule('/src/components/panels/RoomFormDialog.tsx')
+  const { MembersPanel } = await vite.ssrLoadModule('/src/components/panels/MembersPanel.tsx')
+  const room = { memberIds: ['gala', 'galax', 'removed'], chair: 'gala' }
+  const shared = { members: [], tombstones }
+  for (const element of [
+    createElement(RosterFields, { ...shared, roster: room, existingMemberIds: room.memberIds }),
+    createElement(MembersPanel, { ...shared, room, accounts: [] }),
+  ]) {
+    const html = renderToStaticMarkup(element)
+    assert.match(html, /<img [^>]*src="[^"]*\/gala\.svg"/)
+    assert.match(html, /<img [^>]*src="[^"]*\/galax\.svg"/)
+    assert.equal(html.match(/<img /g)?.length, 2)
+    assert.match(html, /已删除渠道/)
+    assert.equal(html.match(/已移除/g)?.length, 3)
+  }
+})
+
+test('a custom avatar takes priority and clearing it restores the transparent model mark', async () => {
+  const { Avatar } = await vite.ssrLoadModule('/src/components/Identity.tsx')
+  const render = src => renderToStaticMarkup(createElement(Avatar, { id: 'gala', src }))
+  const custom = render('/my-avatar.png')
+  assert.match(custom, /<img [^>]*src="\/my-avatar\.png"/)
+  assert.match(custom, /class="avatar-custom"/)
+  const restored = render('')
+  assert.match(restored, /<img [^>]*src="[^"]*\/gala\.svg"/)
+  assert.doesNotMatch(restored, /avatar-custom/)
 })

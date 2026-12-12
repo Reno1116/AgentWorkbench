@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="32" height="32">
+  <title>Gala</title>
+  <defs>
+    <linearGradient id="ink" x1="0%" y1="0%" x2="70%" y2="100%">
+      <stop stop-color="#fff"/>
+      <stop offset=".5" stop-color="#e8f9ff"/>
+      <stop offset="1" stop-color="#88d5ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ink)" d="M68 35C74 25 77 17 75 15C72 12 55 23 44 34C29 49 21 64 23 69C25 73 41 65 58 52
+    L43 56L47 52L42 53C49 48 68 41 79 40L85 46L81 49L83 50C72 63 65 78 57 98L58 89L54 95
+    C54 82 57 73 61 65C42 80 21 90 12 79C1 67 17 41 31 28L25 37C42 17 65 3 76 4C91 5 93 21 72 35L74 30Z"/>
+</svg>
