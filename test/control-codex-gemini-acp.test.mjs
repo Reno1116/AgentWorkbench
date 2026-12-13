@@ -542,3 +542,28 @@ for (const stopReason of ['end_turn', undefined]) {
     else assert.ok(!events[0].message.includes('stopReason'));
   });
 }
+
+for (const mode of ['active', 'foreign', 'silent']) {
+  test(`Codex idle deadline only follows progress in the current turn: ${mode}`, async () => {
+    const args = mock((msg, step, send, reply) => {
+      if (msg.method === 'initialize') reply(msg.id, {});
+      if (msg.method === 'thread/start') reply(msg.id, { thread: { id: 'thread' } });
+      if (msg.method !== 'turn/start') return;
+      reply(msg.id, { turn: { id: 'turn' } });
+      const emit = delta => send({ method: 'item/agentMessage/delta', params: { threadId: 'thread', turnId: 'turn', delta } });
+      emit('A');
+      if (process.argv[1] === 'silent') return;
+      const turnId = process.argv[1] === 'foreign' ? 'other' : 'turn';
+      for (let i = 1; i <= 5; i++) setTimeout(() => send({ method: 'item/started',
+        params: { threadId: 'thread', turnId, item: { type: 'commandExecution', id: String(i) } } }), i * 120);
+      setTimeout(() => {
+        emit('B');
+        send({ method: 'turn/completed', params: { threadId: 'thread', turn: { id: 'turn', status: 'completed' } } });
+      }, 720);
+    }, mode);
+    const events = await collect(createCodexAppAdapter({ command: process.execPath, args, timeoutMs: 500 }));
+    assert.equal(events[0].text, mode === 'active' ? 'AB' : 'A');
+    assert.equal(events[0].partial, mode !== 'active');
+    assert.equal(events[1]?.code, mode === 'active' ? undefined : 'TIMEOUT');
+  });
+}
