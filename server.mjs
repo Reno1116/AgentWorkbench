@@ -8,6 +8,7 @@ import { snapshot } from './lib/records.mjs';
 import { createAdapters, createQuotaService, readLocalQuotaAccounts } from './lib/quotas.mjs';
 import { buildWorkflows } from './lib/workflows.mjs';
 import { createControlRouter, serveWorkbench } from './lib/control/router.mjs';
+import { desktopLifecycle } from './lib/desktop-lifecycle.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const APP_VERSION = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
@@ -42,17 +43,19 @@ async function gateBody(req, fields) {
 }
 
 export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(root, 'data'), brocoHome = process.env.BROCO_HOME,
-  getSnapshot, quotaService, runsDir, publicRoot = join(root, 'public'), now = Date.now, control } = {}) {
+  getSnapshot, quotaService, runsDir, publicRoot = join(root, 'public'), now = Date.now, control, lifecycle } = {}) {
   const adapters = quotaService ? null : createAdapters({ dataRoot });
   const quotas = quotaService || createQuotaService({ adapters, now });
   const gates = createGateStore({ dataRoot, now });
-  const controlRouter = createControlRouter({ ...control, dataRoot, repositoryRoot: root, gates, quotas, quotaAdapters: adapters, now });
+  const controlRouter = createControlRouter({ ...control, lifecycle, dataRoot, repositoryRoot: lifecycle?.source || root, gates, quotas, quotaAdapters: adapters, now });
   const overview = createIntelligence({ now });
   let cached=null,at=0;
   const read=()=>{if(!cached||Date.now()-at>1200){cached=getSnapshot?getSnapshot():snapshot({dataRoot,brocoHome});at=Date.now();}return cached;};
   const workflows = () => buildWorkflows({ conversations: read().conversations, dataRoot, now });
   const server=createServer(async(req,res)=>{
     const json=(code,value)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
+    const write = !['GET', 'HEAD'].includes(req.method);
+    if (write && lifecycle && !lifecycle.begin()) return json(503, {error:'工作台正在切换版本，请稍后重试'});
     try {
       const port=server.address().port;
       const allowed=[`127.0.0.1:${port}`,`localhost:${port}`];
@@ -104,7 +107,7 @@ export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(
         return json(200, gates.setChannel(channel, await gateBody(req, ['enabled', 'expectedRevision'])));
       }
       const url=new URL(req.url,'http://'+req.headers.host),path=url.pathname;
-      if(path==='/api/health') return json(200,{app:'agent-dialogue',version:APP_VERSION});
+      if(path==='/api/health') return json(200,{app:'agent-dialogue',version:APP_VERSION,...lifecycle?.identity});
       if(path==='/api/quotas') return json(200,await quotas.get({force:url.searchParams.get('refresh')==='1'}));
       if(path==='/api/workflows') return json(200,workflows());
       if (path === '/api/model-gates') return json(200, gates.getState());
@@ -133,6 +136,8 @@ export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(
         return json(error.statusCode, { code: error.code, error: error.message });
       }
       json(500,{error:'读取对话失败，请稍后重试'});
+    } finally {
+      if (write) lifecycle?.end();
     }
   });
   return server;
@@ -140,7 +145,11 @@ export function makeServer({ dataRoot = process.env.AGENT_DIALOGUE_DATA || join(
 if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
   const port=Number(process.env.AGENT_DIALOGUE_PORT||4520);
   if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid port');
-  const server=makeServer();
+  const lifecycle=desktopLifecycle();
+  const server=makeServer({lifecycle});
   server.on('error',error=>{console.error(`协作对话启动失败：${error.message}`);process.exitCode=1;});
-  server.listen(port,'127.0.0.1',()=>console.log(`协作对话：http://127.0.0.1:${port}`));
+  server.listen(port,'127.0.0.1',()=>{
+    lifecycle?.connect(server);
+    console.log(`协作对话：http://127.0.0.1:${port}`);
+  });
 }

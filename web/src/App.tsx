@@ -523,8 +523,8 @@ export default function App() {
     onDecision: (action: (typeof actions)[number], decision: 'accept' | 'reject') =>
       void runRoomControl((target, token) => decideAction(target.id, action.actionId, token, decision)),
   }
-
   return <FileInteractionContext.Provider value={boot ? fileInteractions : null}>
+    {boot && <span hidden data-workbench-ready="true" data-unsaved={Boolean(text || reply || setup || settingsOpen || folder || sendingId || controllingId)} />}
     <GalaxControlContext.Provider value={boot?.token}>
     <AppShell
       inspectorPushed={inspectorPushed}
