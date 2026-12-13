@@ -6,6 +6,7 @@ import './gallery.css'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { CollapsibleCard } from '@/components/ui/collapsible-card'
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Drawer } from '@/components/ui/drawer'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -56,6 +57,8 @@ export function Gallery({ comparisonLink }: { comparisonLink?: string } = {}) {
   const [segment, setSegment] = useState<'all' | 'active'>('all')
   const [progress, setProgress] = useState(60)
   const [selectedRow, setSelectedRow] = useState('second')
+  const [refreshes, setRefreshes] = useState(0)
+  const [previewOpen, setPreviewOpen] = useState(true)
 
   return <TooltipProvider>
     <main className="gallery">
@@ -165,6 +168,17 @@ export function Gallery({ comparisonLink }: { comparisonLink?: string } = {}) {
 
         <section className="gallery-grid" aria-labelledby="gallery-pattern-primitives">
           <h2 id="gallery-pattern-primitives" className="gallery-title-lg">列表与表单</h2>
+          <h3 className="gallery-title-md">折叠卡片 · CollapsibleCard</h3>
+          <CollapsibleCard title="默认展开">
+            聚焦标题后按 Enter 或空格键收起正文。
+          </CollapsibleCard>
+          <CollapsibleCard title="默认收起" defaultOpen={false} summary="3 名成员">
+            成员甲、成员乙、成员丙
+          </CollapsibleCard>
+          <CollapsibleCard title="独立操作" open={previewOpen} onOpenChange={setPreviewOpen}
+            action={<Button size="sm" variant="ghost" onClick={() => setRefreshes(n => n + 1)}>刷新示例（{refreshes}）</Button>}>
+            <Button size="sm" onClick={() => setRefreshes(0)}>重置计数</Button>
+          </CollapsibleCard>
           <div className="gallery-grid gallery-columns">
             <Card className="gallery-grid">
               <h3 className="gallery-title-md">Select / Field</h3>
