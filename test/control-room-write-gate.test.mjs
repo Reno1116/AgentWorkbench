@@ -654,7 +654,13 @@ test('degraded write turns display a system message without claiming a reply, re
   await ctx.stream.until(frame => frame.event === 'relay' && frame.data.status === 'idle');
   const { members, messages, changes, actions, relay } = await (await ctx.get('')).json();
   assert.ok(messages.some(message => message.role === 'system' && /fixture handshake.*本轮未返回回复/.test(message.text)));
-  assert.deepEqual(changes, []);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].status, 'awaiting');
+  assert.equal(changes[0].review, undefined);
+  assert.ok(messages.some(message => message.role === 'system' && /未完成的改动已保存/.test(message.text)));
+  const diff = await (await ctx.get(`/changes/${changes[0].changeId}/diff`)).json();
+  assert.match(diff.diff, /unreviewed partial write/);
+  assert.equal(await readFile(join(ctx.project, 'note.txt'), 'utf8'), 'original');
   assert.deepEqual(actions, []);
   assert.equal(relay.round, 1);
   assert.deepEqual(dispatched, ['codex-me']);

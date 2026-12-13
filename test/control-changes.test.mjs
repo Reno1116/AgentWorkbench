@@ -32,7 +32,7 @@ async function edit(ctx) {
   await rm(join(ctx.project, 'delete.txt'));
 }
 
-async function setup(t, { respond = edit, nonGit = false, chairReply } = {}) {
+async function setup(t, { respond = edit, nonGit = false, chairReply, interruptCode } = {}) {
   const temp = await temporaryData();
   let wire;
   t.after(async () => { await wire?.close(); await temp.remove(); });
@@ -59,7 +59,10 @@ async function setup(t, { respond = edit, nonGit = false, chairReply } = {}) {
     if (ctx.mode === 'write') await respond(ctx);
     return '本轮已完成';
   } });
-  fixtures.set(writer, fake(writer));
+  fixtures.set(writer, interruptCode ? { ...fake(writer), async *dispatch(ctx) {
+    await respond(ctx);
+    yield { type: 'error', code: interruptCode, message: '模拟中断' };
+  } } : fake(writer));
   fixtures.set('glm', fake('glm'));
   if (chairReply) fixtures.set('codex-me', fixtureAdapter('codex-me', { respond: chairReply }));
   let token;
@@ -356,7 +359,7 @@ test('重启加载缺失工作树时降级为 stale，删除房间清理残留�
   assert.equal((await git(ws.root, 'worktree', 'list', '--porcelain')).match(/^worktree /gm).length, 1);
 });
 
-test('工作树创建和清理失败均结束成员回合，冷启动回收 preparing 残留', async t => {
+test('工作树创建和补丁生成失败均结束成员回合，冷启动找回未保存的改动', async t => {
   const ws = await setup(t, { respond: async ctx => {
     await edit(ctx);
     await rename(join(ws.root, '.git'), join(ws.root, 'git-hidden'));
@@ -381,10 +384,12 @@ test('工作树创建和清理失败均结束成员回合，冷启动回收 prep
   assert.equal(preparing.status, 'preparing');
   assert.ok((await stat(preparing.worktreePath)).isDirectory());
   await ws.restart();
-  assert.equal((await ws.detail(room)).changes.find(item => item.changeId === changeId).status, 'stale');
+  assert.equal((await ws.detail(room)).changes.find(item => item.changeId === changeId).status, 'awaiting');
   const recovered = await ws.record(changeId);
-  assert.equal(recovered.status, 'stale');
   assert.equal(recovered.cleanupPending, undefined);
+  assert.match((await (await ws.diff(room, changeId)).json()).diff, /M2-private-patch-body/);
+  assert.equal(await git(ws.root, 'status', '--porcelain'), '');
+  assert.equal((await ws.decide(room, changeId, 'discard')).status, 200);
   await assert.rejects(stat(preparing.worktreePath), { code: 'ENOENT' });
   assert.equal((await git(ws.root, 'worktree', 'list', '--porcelain')).match(/^worktree /gm).length, 1);
 });
@@ -423,3 +428,43 @@ test('后续接力在另一房间写回合期间可完成独立变更', async t 
   await ws.waitFor(a, firstSeq);
   assert.equal((await ws.detail(a)).changes[0].status, 'awaiting');
 });
+
+for (const nonGit of [false, true]) {
+  test(`中断保留改动并跳过自动审核，重启后仍可人工应用 nonGit=${nonGit}`, async t => {
+    const ws = await setup(t, { nonGit, respond: async ctx => { await edit(ctx); throw new Error('interrupted'); } });
+    const room = await ws.room({ autoReview: true });
+    const result = await ws.waitFor(room, (await (await ws.send(room)).json()).seq, writer, 'error');
+    assert.equal(result.code, 'ADAPTER_ERROR');
+    const [draft] = (await ws.detail(room)).changes;
+    assert.equal(draft.status, 'awaiting');
+    assert.equal(draft.review, undefined);
+    assert.equal(await readFile(join(ws.root, 'edit.txt'), 'utf8'), 'original\n');
+    await ws.restart();
+    assert.match((await (await ws.diff(room, draft.changeId)).json()).diff, /M2-private-patch-body/);
+    assert.equal((await ws.decide(room, draft.changeId, 'apply')).status, 200);
+    assert.equal(await readFile(join(ws.root, '新增 note.txt'), 'utf8'), draftMarker + '\n');
+  });
+}
+
+test('空写入中断不留下补丁或工作树', async t => {
+  const ws = await setup(t, { respond: async () => { throw new Error('interrupted'); } });
+  const room = await ws.room();
+  await ws.waitFor(room, (await (await ws.send(room)).json()).seq, writer, 'error');
+  assert.deepEqual((await ws.detail(room)).changes, []);
+  assert.equal((await git(ws.root, 'worktree', 'list', '--porcelain')).match(/^worktree /gm).length, 1);
+});
+
+for (const code of ['TIMEOUT', 'CANCELLED']) {
+  test(`${code} 保留原回合状态与人工审批补丁`, async t => {
+    const ws = await setup(t, { interruptCode: code });
+    const room = await ws.room({ autoReview: true });
+    const { seq } = await (await ws.send(room)).json();
+    const result = await ws.waitFor(room, seq, writer, code === 'CANCELLED' ? 'idle' : 'error');
+    assert.equal(result.code, code);
+    const [draft] = (await ws.detail(room)).changes;
+    assert.equal(draft.status, 'awaiting');
+    assert.match((await (await ws.diff(room, draft.changeId)).json()).diff, /M2-private-patch-body/);
+    assert.equal(await git(ws.root, 'status', '--porcelain'), '');
+    assert.equal((await ws.decide(room, draft.changeId, 'discard')).status, 200);
+  });
+}
