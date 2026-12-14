@@ -46,32 +46,74 @@ const vite = await createServer({
   server: { middlewareMode: true, hmr: false, watch: null, ws: false },
 })
 after(() => vite.close())
-async function render(initial) {
-  const { QuotaPanel } = await vite.ssrLoadModule('/src/components/panels/QuotaPanel.tsx')
-  return renderToStaticMarkup(createElement(QuotaPanel, { initial }))
-}
+const { accounts, displayQuota, galaxSample } = await vite.ssrLoadModule('/src/lib/quota-display.ts')
+const { saveHidden, parseHidden } = await vite.ssrLoadModule('/src/lib/quota-preferences.ts')
+const { QuotaFooter } = await vite.ssrLoadModule('/src/components/shell/QuotaFooter.tsx')
+const { TooltipProvider } = await vite.ssrLoadModule('/src/components/ui/tooltip.tsx')
+const updatedAt = new Date().toISOString()
+const ready = { status: 'ready', updatedAt }
+const render = initial => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(QuotaFooter, { initial })))
 
-test('panel shows independent refresh controls, two windows, zero balance and reserve threshold', async () => {
-  const html = await render([
-    { id: 'claude-me', mode: 'remote', status: 'ready', windows: [
-      { label: '5 小时', remainingPercent: 0 }, { label: '每周', remainingPercent: 84, resetsAt: '2099-01-01T00:00:00Z' },
-    ] },
-    { id: 'claude-gala', status: 'ready', budgets: [{ label: '每周', remaining: '50', limit: '300' }] },
-    { id: 'deepseek', status: 'ready', balances: [{ currency: 'CNY', total: '0.00' }] },
-  ])
-  assert.equal((html.match(/aria-label="刷新[^"]+额度"/g) ?? []).length, 5)
-  for (const value of ['全部刷新', '远程', '5 小时剩余', '>0%<', '84%', '重置', '50 / 300', '已到保留线', '¥0.00']) {
-    assert.ok(html.includes(value), value)
+test('all 64 visibility combinations preserve independent accounts and omit an empty footer', () => {
+  assert.deepEqual(accounts.map(a => a.id), ['claude-gala', 'claude-me', 'codex-gala', 'codex', 'deepseek', 'galax'])
+  for (let mask = 0; mask < 64; mask++) {
+    const hidden = accounts.filter((_, i) => mask & (1 << i)).map(a => a.id)
+    saveHidden(hidden)
+    const html = render([])
+    assert.equal((html.match(/<button/g) ?? []).length, 6 - hidden.length)
+    assert.equal(html.includes('账号额度'), mask !== 63)
+    for (const a of accounts) assert.equal(html.includes(a.short), !hidden.includes(a.id))
   }
+  saveHidden([])
+  assert.deepEqual(parseHidden('bad'), [])
+  assert.deepEqual(parseHidden('["galax",1]'), ['galax'])
 })
 
-test('old values are visibly historical; changed or missing account does not retain numbers', async () => {
-  const html = await render([
-    { id: 'codex', status: 'ready', windows: [{ label: '每周', remainingPercent: 97, resetsAt: '2020-01-01T00:00:00Z' }] },
+test('footer distinguishes zero and unknown and keeps exact numbers outside visible text', () => {
+  const html = render([
+    { id: 'claude-me', mode: 'remote', ...ready, windows: [
+      { minutes: 300, remainingPercent: 0 }, { minutes: 10080, remainingPercent: 84, resetsAt: '2099-01-01T00:00:00Z' },
+    ] },
+    { id: 'claude-gala', ...ready, budgets: [{ label: '每周', remaining: '50', limit: '300' }] },
+    { id: 'deepseek', ...ready, balances: [{ currency: 'CNY', total: '0.00' }] },
+  ])
+  for (const value of ['远程', '5 小时剩余 0%', '84%', '重置', '50 / 300', '¥0.00', 'var(--color-danger)', 'var(--color-t3)']) {
+    assert.ok(html.includes(value), value)
+  }
+  assert.doesNotMatch(html, /已到保留线/)
+  assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /¥|%|300/)
+})
+
+test('old values are historical; changed or missing account does not retain numbers', () => {
+  const html = render([
+    { id: 'codex', ...ready, windows: [{ minutes: 10080, remainingPercent: 97, resetsAt: '2020-01-01T00:00:00Z' }] },
     { id: 'claude-gala', status: 'error', message: '连接失败', budgets: [{ remaining: '12', limit: '300' }] },
     { id: 'deepseek', status: 'unconfigured', balances: [{ currency: 'CNY', total: '86.00' }] },
   ])
-  assert.equal((html.match(/非当前值/g) ?? []).length, 2)
-  for (const value of ['97%', '数据已过期', '12 / 300', '连接失败']) assert.ok(html.includes(value), value)
-  assert.doesNotMatch(html, /已到保留线|86\.00|<progress/)
+  for (const value of ['非当前值', '97%', '数据已过期', '12 / 300', '连接失败']) assert.ok(html.includes(value), value)
+  assert.doesNotMatch(html, /86\.00|<progress|stroke-dasharray/)
+})
+
+test('currency reference, limits, partial data and expiration', () => {
+  for (const [total, ratio] of [['0', 0], ['-1', 0], ['0.01', .0001], ['50', .5], ['100', 1], ['156', 1], [null, null]]) {
+    const sample = { ...ready, balances: [{ currency: 'CNY', total }] }
+    assert.equal(displayQuota('deepseek', sample).outer, ratio)
+    assert.equal(displayQuota('deepseek', sample, Date.parse(updatedAt) + 600000).outer, null)
+  }
+  const usd = displayQuota('deepseek', { ...ready, balances: [{ currency: 'USD', total: '42' }] })
+  assert.equal(usd.outer, null)
+  assert.match(usd.details, /USD 42/)
+  const sample = galaxSample({ ...ready, fetchedAt: updatedAt, week: { remain: 40, limit: 80 },
+    month: { remain: 80, limit: null }, concurrency: { used: 1, limit: 3 }, rateLimit: { used: 2, limit: 10, windowSeconds: 60 } })
+  const view = displayQuota('galax', sample)
+  assert.equal(view.outer, null)
+  assert.equal(view.inner, .5)
+  assert.match(view.details, /并发使用 1 \/ 3/)
+  assert.equal(displayQuota('galax').inner, null)
+  assert.equal(displayQuota('codex', { ...ready, windows: [{ minutes: 300, remainingPercent: 15 }] }).outer, null)
+  const company = displayQuota('claude-gala', { ...ready, budgets: ['week', 'day', 'month'].map((period, i) =>
+    ({ period, remaining: String(i + 1), limit: '10' })) })
+  assert.equal(company.outer, .3)
+  assert.equal(company.inner, .2)
+  assert.equal(displayQuota('claude-gala', { ...ready, budgets: [{ remaining: '1', limit: '0' }] }).outer, null)
 })

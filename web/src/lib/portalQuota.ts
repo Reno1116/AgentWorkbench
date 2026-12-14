@@ -46,7 +46,7 @@ export function verifyPortal(sample: Record<string, unknown>, account: QuotaAcco
     || Math.abs(Number(budget.remaining) - Number(generalRemaining)) > 0.000001) {
     return error('通用额度未能与门户核对，请确认账号后重试')
   }
-  return { id, status: 'ready', updatedAt, maxAgeSeconds: 600,
+  return { id, status: 'ready', source: '公司门户', updatedAt, maxAgeSeconds: 600,
     budgets: [{ id: '0', label: '每周', remaining, limit, resetsAt: resetsAt ?? null }] }
 }
 

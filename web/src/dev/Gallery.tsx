@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ListRow } from '@/components/ui/list-row'
+import { RingProgress } from '@/components/ui/ring-progress'
 import { Progress } from '@/components/ui/progress'
 import { Segmented } from '@/components/ui/segmented'
 import { Separator } from '@/components/ui/separator'
@@ -146,6 +147,12 @@ export function Gallery({ comparisonLink }: { comparisonLink?: string } = {}) {
             <Card className="gallery-grid">
               <div className="gallery-row">
                 {badgeVariants.map(variant => <Badge key={variant} variant={variant}>{variant}</Badge>)}
+              </div>
+              <div className="flex gap-2">
+                <RingProgress label="单环" outer={1} />
+                <RingProgress label="双环" outer={progress / 100} inner={.25} />
+                <RingProgress label="耗尽与未知" outer={0} inner={null} />
+                <RingProgress label="未知" outer={null} />
               </div>
               <Progress aria-label="示例进度" value={progress} />
               <Skeleton className="gallery-skeleton" />

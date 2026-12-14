@@ -1,12 +1,11 @@
-import type { Member, MemberTombstone, QuotaAccount, Room } from '../../types'
+import type { Member, MemberTombstone, Room } from '../../types'
 import { isMemberEligible, memberBadgeState } from '../../lib/memberEligibility'
 import { AccountBadge, Avatar, DegradedBadge, memberName, MemberStatusLabel } from '../Identity'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { QuotaPanel } from './QuotaPanel'
 
-export function MembersPanel({ members, room, tombstones, accounts, stop }: {
-  members: Member[]; room?: Room; tombstones?: Record<string, MemberTombstone>; accounts: QuotaAccount[]
+export function MembersPanel({ members, room, tombstones, stop }: {
+  members: Member[]; room?: Room; tombstones?: Record<string, MemberTombstone>
   stop: (id: string) => void; refresh: () => void
 }) {
   const directory = new Map(members.map(member => [member.id, member]))
@@ -36,6 +35,5 @@ export function MembersPanel({ members, room, tombstones, accounts, stop }: {
         })}
       </ul>
     </section>
-    <QuotaPanel initial={accounts} />
   </div>
 }

@@ -33,6 +33,12 @@ async function setup(t, options = {}) {
 
 const done = (stream, id) => stream.until(frame => frame.event === 'status' && frame.data.memberId === id && frame.data.status === 'idle');
 
+test('bootstrap includes all model quotas without blocking on Galax', async t => {
+  const { wire } = await setup(t);
+  const { quotas } = await wire.bootstrap();
+  assert.deepEqual(quotas.accounts.map(account => account.id).sort(), ['claude-gala', 'claude-me', 'codex', 'codex-gala', 'deepseek']);
+});
+
 test('room state, sessions and SSE replay survive restarting the control plane', async t => {
   const workspace = await setup(t);
   const { wire, directory } = workspace;

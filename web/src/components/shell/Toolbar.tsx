@@ -39,9 +39,9 @@ export function Toolbar({ project, room, connection, memberCount, running, pendi
         </span></TooltipTrigger>
         <TooltipContent>{status}</TooltipContent>
       </Tooltip>
-      <Button variant="ghost" aria-label={`成员/额度，${memberCount} 名成员${running ? '，运行中' : ''}`} aria-controls="workbench-inspector"
+      <Button variant="ghost" aria-label={`成员，${memberCount} 名成员${running ? '，运行中' : ''}`} aria-controls="workbench-inspector"
         aria-expanded={drawer === 'members'} onClick={event => onDrawer('members', event)}>
-        <Users size={15} strokeWidth={1.5} /><span className="hidden min-[440px]:inline">成员/额度</span>
+        <Users size={15} strokeWidth={1.5} /><span className="hidden min-[440px]:inline">成员</span>
         <Badge>{memberCount}</Badge>{running && <i aria-hidden="true" className="size-1.5 rounded-full bg-ok" />}
       </Button>
       <Button variant="ghost" aria-label={`待办/改动，${pendingCount} 项待处理`} aria-controls="workbench-inspector"
