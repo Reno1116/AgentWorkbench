@@ -322,7 +322,8 @@ for (const autoStart of [false, true]) {
     assert.equal((await room.action(action.actionId, 'accept')).status, 200);
     const done = await room.atStatus('idle');
     assert.deepEqual(called(env), ['gemini', 'claude-me']);
-    assert.equal(env.calls[1].worktreePath, undefined);
+    assert.ok(env.calls[1].worktreePath);
+    assert.notEqual(env.calls[0].worktreePath, env.calls[1].worktreePath);
     assert.equal(done.actions.length, 1);
     assert.equal(done.actions[0].status, 'done');
   });

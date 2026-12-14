@@ -586,7 +586,7 @@ export default function App() {
                 </div>}
                 {visibleApprovals.map(approval => <ApprovalCard key={approval.id} approval={approval}
                   member={approval.memberId ? memberLabel(approval.memberId) : '未知成员'}
-                  token={boot.token} locked={room.archived} fullTier={room.approvalTier === 'full'}
+                  token={boot.token} locked={room.archived} fullTier={room.allowMemberWrite === true && room.approvalTier === 'full'}
                   refresh={current.refreshApprovals} onResult={current.receiveApproval} />)}
               </div>
             </section>}

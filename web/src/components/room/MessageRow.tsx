@@ -10,7 +10,7 @@ import { GalaxArtifactCard } from './GalaxArtifactCard'
 import type { MessageMenuRequest } from './MessageContextMenu'
 import { CompletedSteps } from './RunActivity'
 
-export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId' | 'galax' | 'attachments'> & {
+export type DisplayMessage = Pick<ChatMessage, 'id' | 'role' | 'text' | 'readOnly' | 'replyTo' | 'routed' | 'partial' | 'reads' | 'guest' | 'memberId' | 'galax' | 'attachments'> & {
   steps?: ChatMessage['steps']
   at: string | null; kind?: string; from?: string; to?: string; member?: Member
   round?: number; timeLabel?: string; vendor?: string; roomRole?: string
@@ -142,6 +142,7 @@ export function MessageRow({ message, quoted, roster, directory, tombstones, his
         {message.role === 'member' && message.memberRemoved && <Badge className="shrink-0">已移除</Badge>}
         {message.role === 'member' && <AccountBadge kind={message.member?.accountKind} />}
         {message.role === 'member' && <DegradedBadge degraded={message.member?.degraded} />}
+        {message.role === 'user' && message.readOnly && <Badge variant="info">只读</Badge>}
         {message.roomRole && <span className="message-role">{message.roomRole}</span>}
         {message.guest && <span className="guest-badge">客串</span>}
         {message.to && <span className="message-to">→ {message.to}</span>}

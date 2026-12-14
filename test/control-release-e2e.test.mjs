@@ -21,6 +21,7 @@ test('房间跨轮发布仅提交已合入的内容，拒绝推送后保留主�
   await git('config', 'user.name', 'Release Fixture');
   await git('config', 'user.email', 'fixture@example.invalid');
   await git('config', 'core.autocrlf', 'false');
+  await git('config', 'protocol.https.allow', 'never');
   await git('remote', 'add', 'origin', 'https://github.com/example/fixture.git');
   await writeFile(join(project, 'roles.txt'), 'before\n');
   await git('add', 'roles.txt');

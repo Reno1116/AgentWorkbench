@@ -260,7 +260,7 @@ test('four active adapters receive saved model and supported effort on their act
   const room = await wire.create(token, { memberIds: defaultMemberIds });
   const url = `/rooms/${room.id}`;
   stream = await readStream(wire.base, `${api}${url}/events`);
-  const response = await wire.write(`${url}/messages`, token, { text: '@all 设置透传 fixture' });
+  const response = await wire.write(`${url}/messages`, token, { text: '@all 设置透传 fixture', mode: 'read_only' });
   assert.equal(response.status, 202);
   assert.deepEqual((await response.json()).routed, defaultMemberIds);
   const terminals = new Map();

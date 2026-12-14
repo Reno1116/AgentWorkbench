@@ -15,7 +15,7 @@ import type { GalaxSendOptions, Member, Room } from '../../types'
 export type Quote = { id: string; text: string }
 
 type Entry = { id: string; label: string; member?: Member; guest?: boolean }
-type PermissionPatch = Pick<Room, 'allowMemberWrite' | 'approvalTier' | 'discussion'>
+type PermissionPatch = Pick<Room, 'allowMemberWrite' | 'approvalTier' | 'discussion' | 'authorizedRoots'>
 type ImageDraft = { file: File; preview: string; status: 'uploading' | 'ready' | 'error'; id?: string }
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
@@ -27,7 +27,7 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   send: (options?: GalaxSendOptions) => Promise<boolean>; error: string; sending: boolean; blocked: boolean; focusSignal: number
 }) {
   const [pendingPermissions, setPendingPermissions] = useState<PermissionPatch>()
-  const approvalTier = pendingPermissions?.approvalTier ?? room.approvalTier ?? 'auto'
+  const [readOnce, setReadOnce] = useState(false)
   const permissionsDisabled = room.archived || blocked || Boolean(pendingPermissions)
   async function changePermissions(patch: PermissionPatch) {
     if (permissionsDisabled) return
@@ -87,6 +87,7 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   const [studioOpen, setStudioOpen] = useState(false)
   const [studioSending, setStudioSending] = useState(false)
   const sendLocked = blocked || sending || studioSending || Boolean(pendingPermissions) || images.some(image => image.status !== 'ready')
+    || (readOnce && running)
   const attachments = images.flatMap(image => image.id ? [image.id] : [])
   const mentions = new Set(Array.from(text.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match =>
     match[1] === 'codex' && !allMembers.some(member => member.id === 'codex') ? 'codex-me' : match[1]))
@@ -107,10 +108,12 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
       options.galax = { modality, mode: modality === 'image' || modality === 'video' ? mode : 'draft', model,
         ...(modality === 'assets' && { intent: 'upload' }) }
     }
+    if (!studio && readOnce) options.mode = 'read_only'
     submitting.current = true
     if (studio) setStudioSending(true)
     try {
       const sent = studio ? await sendStudioMessage(studio.text, options) : await send(options)
+      if (!studio && sent) setReadOnce(false)
       if (sent && options.attachments?.length && drafts.current === submitted) {
         for (const image of submitted) URL.revokeObjectURL(image.preview)
         updateImages([])
@@ -288,6 +291,9 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
       {(imageError || images.some(image => image.status === 'error')) && <p className="px-2 wb-caption text-t2" role="status">
         {imageError || '图片暂未上传，请重试或移除后再发送'}
       </p>}
+      {readOnce && running && <p className="px-2 wb-caption text-warn" role="status">
+        仅本条只读需等当前任务结束。要立即插话，请先在权限菜单取消此选项。
+      </p>}
       <div className="composer-actions">
         <input ref={fileInput} type="file" hidden multiple accept={imageTypes.join(',')} onChange={event => {
           addFiles(Array.from(event.currentTarget.files ?? []))
@@ -312,7 +318,8 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
           <kbd>Enter</kbd> 发送 <span><kbd>Shift + Enter</kbd> 换行</span>
         </span>}
         <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
-          <ApprovalMenu room={room} approvalTier={approvalTier} permissionsDisabled={permissionsDisabled} changePermissions={changePermissions} />
+          <ApprovalMenu room={room} members={members} token={token} busy={running} readOnce={readOnce} setReadOnce={setReadOnce}
+            permissionsDisabled={permissionsDisabled || sending || studioSending} changePermissions={changePermissions} />
           <span id={recipientId} className="composer-recipient-tag" title={runningHint || recipientName}>
             {runningHint && <i aria-hidden="true" className="mr-1 inline-block size-1.5 rounded-full bg-ok align-middle" />}
             发给 {recipientName}

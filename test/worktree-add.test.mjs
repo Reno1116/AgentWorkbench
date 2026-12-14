@@ -5,17 +5,6 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { worktreeAdd, worktreeFailure } from '../lib/control/git.mjs';
-import { needsWorkspace } from '../lib/control/write-intent.mjs';
-
-test('仅从本轮正文判断是否需要工作树，忽略引用和代码', () => {
-  for (const text of ['@gemini 你好', '阅读代码，解释修改原因', '如何修复？', '请先讨论修复方案',
-    '不要修改，只读分析', '> 请修改文件\n总结一下', '请先梳理需求', '检查一下为什么创建失败']) {
-    assert.equal(needsWorkspace(text), false, text);
-  }
-  for (const text of ['请按建议方案修复', '先分析，再修改文件', '请实现这个需求', '推送开发分支', 'fix the tests']) {
-    assert.equal(needsWorkspace(text), true, text);
-  }
-});
 
 test('创建失败按原因提示且不泄露原始输出', () => {
   for (const [reason, hint] of [['No space left on device', '磁盘空间'], ['Permission denied', '权限'],

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { realpathSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync, realpathSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,6 +37,18 @@ export function defaultFixtures() {
 }
 
 export async function startFixture(dataRoot, { fixtures = defaultFixtures(), options = {}, ...serverOptions } = {}) {
+  // A writable fixture must never check out the developer's actual repository.
+  const temporary = dataRoot ?? process.env.AGENT_DIALOGUE_DATA;
+  if (temporary && basename(temporary).startsWith(prefix) && dirname(temporary) === realpathSync(tmpdir())) {
+    const config = join(temporary, 'control', 'projects.json');
+    if (!existsSync(config)) {
+      const root = join(temporary, 'fixture-project');
+      await mkdir(root, { recursive: true });
+      await mkdir(dirname(config), { recursive: true });
+      await writeFile(config, JSON.stringify({ schema: 1, projects: [{ id: 'agent-dialogue', root, label: 'AgentDialogue' }] }), { flag: 'wx' });
+    }
+    options = { worktreeRoot: join(temporary, 'fixture-worktrees'), ...options };
+  }
   const control = { fixtures, getCodexQuota: async () => null,
     brocoExecImpl: async () => ({ stdout: JSON.stringify({ runner: { online: true } }) }),
     fetchImpl: async () => { throw new Error('Unexpected GLM request in fixture'); }, ...options };

@@ -184,7 +184,7 @@ function ChannelForm({ mode, member, template, members, provider, settings, toke
       }
       const ping = manual ? model.trim() : undefined
       const result = await testMemberDraft(token, {
-        protocol, baseUrl: baseUrl.trim(), ...(env ? { apiKeyEnv: envName } : key ? { apiKey: key } : { memberId: member?.id }),
+        protocol, baseUrl: baseUrl.trim(), memberId: member?.id, ...(env ? { apiKeyEnv: envName } : key ? { apiKey: key } : {}),
         ...(ping && { model: ping }),
       })
       if (!result.ok) throw new Error(result.error?.message ?? '连接测试失败')

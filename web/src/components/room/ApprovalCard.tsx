@@ -29,7 +29,7 @@ export function ApprovalCard({ approval, member, token, locked, fullTier, refres
   const hardBlocked = approval.actor === 'policy:hardblock' || /^R[1-7]$/i.test(approval.rule ?? '')
   const requiresAckR6 = approval.rule === 'R6' && tier === 'full'
   const canAllow = hardBlocked ? requiresAckR6 && fullTier && ackR6 : true
-  const canAllowSession = tier === 'auto' && !hardBlocked && approval.kind === 'tool_call'
+  const canAllowSession = tier === 'auto' && approval.rule !== 'room_release' && !hardBlocked && approval.kind === 'tool_call'
 
   useEffect(() => {
     if (!pending || deadline === undefined || !Number.isFinite(deadline)) return
@@ -82,9 +82,18 @@ export function ApprovalCard({ approval, member, token, locked, fullTier, refres
         {remaining > 0 ? `剩余 ${remaining} 秒` : '等待服务器确认超时'}
       </span>}
     </div>
-    {(tool.command || tool.target) && <pre tabIndex={0} aria-label={tool.command ? '完整命令' : '目标路径'}
+    {pending && <p className="wb-caption text-t2 wrap-anywhere">
+      {requiresAckR6 ? '此操作将修改授权控制配置，需要单独确认。'
+        : approval.kind === 'changeset_merge' ? '合入后会修改项目主目录，请确认变更范围。'
+        : approval.reason === 'bypass_sandbox' ? '成员请求在沙箱外执行，请核对命令和影响范围。'
+        : approval.reason && /[\u4e00-\u9fff]/u.test(approval.reason) ? approval.reason
+        : tier === 'auto' ? '此操作超出自动批准范围，请核对下方内容后决定是否允许。'
+        : '当前权限要求在执行此操作前获得你的确认。'}
+    </p>}
+    {tool.target && <p className="wb-caption wrap-anywhere">目标路径 <code>{tool.target}</code></p>}
+    {tool.command && <pre tabIndex={0} aria-label="完整命令"
       className="max-h-40 overflow-auto rounded-md bg-sunken p-2 font-mono wb-caption whitespace-pre-wrap wrap-anywhere">
-      <code>{tool.command || tool.target}</code>
+      <code>{tool.command}</code>
     </pre>}
     {error && <p role="alert" className="wb-caption text-danger wrap-anywhere">{error}</p>}
     <div className="flex flex-wrap items-center gap-2">
