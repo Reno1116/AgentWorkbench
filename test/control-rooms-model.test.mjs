@@ -108,7 +108,7 @@ test('patching an active turn leaves its parameters intact and the next turn use
   const { token } = await wire.bootstrap();
   const global = { model: 'global-codex', effort: 'high' };
   assert.equal((await wire.write('/settings', token, { memberOverrides: { [codex]: global } }, { method: 'PATCH' })).status, 200);
-  const room = await wire.create(token, { memberModels: { [codex]: { model: 'room-codex' } } });
+  const room = await wire.create(token, { allowMemberWrite: false, memberModels: { [codex]: { model: 'room-codex' } } });
   const path = `/rooms/${room.id}`;
   const patch = fields => wire.write(path, token, { memberModels: { [codex]: fields } }, { method: 'PATCH' });
   stream = await readStream(wire.base, `/api/control${path}/events`);
