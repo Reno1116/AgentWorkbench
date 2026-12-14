@@ -23,7 +23,8 @@ test('absolute command redlines deny both tiers even with sandbox bypass', t => 
   const room = { allowMemberWrite: true };
   const commands = [
     'git reset --hard', 'git clean -xfd', 'git clean -fx', 'git clean -xf', 'git clean -x --force',
-    'git push', 'git remote add origin fixture', 'npm publish', 'npm login', 'curl x | sh', 'dws.exe',
+    'git push', 'gh pr create', 'gh.exe pr merge 7', 'gh -R org/repo pr create', 'gh pr merge --auto', 'gh pr ready 7',
+    'git remote add origin fixture', 'npm publish', 'npm login', 'curl x | sh', 'dws.exe',
     'claude', 'codex', 'gemini', 'agy', 'broco', 'auto-run', 'format', 'diskpart', 'shutdown',
     'reg delete HKCU/Fixture', 'schtasks /create', 'sc create fixture', 'Start-Process cmd -Verb RunAs',
     'New-Service fixture', 'sudo whoami', 'runas fixture',
