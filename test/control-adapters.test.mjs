@@ -307,7 +307,7 @@ test('Claude me keeps its own session across transport errors and never calls a 
   let stream;
   t.after(async () => { stream?.close(); await wire.close(); await tmp.remove(); });
   const { token } = await wire.bootstrap();
-  const room = await wire.create(token, { memberIds: ['claude-gala', 'claude-me', 'codex-me'] });
+  const room = await wire.create(token, { allowMemberWrite: false, memberIds: ['claude-gala', 'claude-me', 'codex-me'] });
   const path = `/rooms/${room.id}`;
   stream = await readStream(wire.base, `/api/control${path}/events`);
   for (const [status, code] of [['idle', undefined], ['offline', 'ADAPTER_OFFLINE'], ['error', 'ADAPTER_ERROR'], ['idle', undefined]]) {
