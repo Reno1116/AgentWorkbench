@@ -113,6 +113,21 @@ async function expectCode(response, status, code) {
   assert.equal((await response.json()).code, code);
 }
 
+test('允许写入时，先梳理需求不创建工作树，随后要求修复才创建', async t => {
+  const ws = await setup(t);
+  const room = await ws.room({ discussion: false });
+  const metadata = join(ws.root, '.git', 'worktrees');
+  await writeFile(metadata, 'block checkout');
+  const read = await ws.send(room, { text: '@claude-me 需要实现批量测试并验证修复，请你先帮我梳理清楚需求' });
+  assert.equal(read.status, 202);
+  await ws.waitFor(room, (await read.json()).seq);
+  assert.deepEqual((await ws.detail(room)).changes, []);
+  await assert.rejects(stat(ws.worktreeRoot), { code: 'ENOENT' });
+  await rm(metadata);
+  const change = await ws.draft(room, { text: '@claude-me 请你按照建议方案修复' });
+  assert.ok(change);
+});
+
 test('写回合隔离主工作区，新增、修改和删除准确进入补丁，事件仅含摘要', async t => {
   const ws = await setup(t);
   const room = await ws.room();
