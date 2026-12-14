@@ -13,6 +13,7 @@ const vite = await createServer({
 })
 after(() => vite.close())
 const { WorkspaceEmptyState } = await vite.ssrLoadModule('/src/components/shell/WorkspaceEmptyState.tsx')
+const { EmptyState } = await vite.ssrLoadModule('/src/components/ui/empty-state.tsx')
 const { Sidebar } = await vite.ssrLoadModule('/src/components/shell/Sidebar.tsx')
 const { NewWorkspaceDialog } = await vite.ssrLoadModule('/src/components/panels/NewWorkspaceDialog.tsx')
 const { TooltipProvider } = await vite.ssrLoadModule('/src/components/ui/tooltip.tsx')
@@ -32,6 +33,15 @@ test('空工作区使用可用主操作及精简说明，不再引导禁用建�
   assert.match(html, /选择本机文件夹创建工作区，再新建房间。/)
   assert.match(html, /<button(?![^>]* disabled=)[^>]*>新建工作区<\/button>/)
   assert.doesNotMatch(html, /暂无房间|>新建房间<|邀请成员协作/)
+})
+
+test('无工作区使用文件夹加号，无房间保留气泡图标', () => {
+  const workspace = render(WorkspaceEmptyState, { picking: false, chooseFolder: async () => {} })
+  const rooms = render(EmptyState, { variant: 'no-rooms' })
+  assert.match(workspace, /<svg[^>]*class="[^"]*lucide-folder-plus\b/)
+  assert.doesNotMatch(workspace, /lucide-messages-square/)
+  assert.match(rooms, /<svg[^>]*class="[^"]*lucide-messages-square\b/)
+  assert.doesNotMatch(rooms, /lucide-folder-plus/)
 })
 
 test('等待分支禁用主操作，并保留同一个选取入口', () => {

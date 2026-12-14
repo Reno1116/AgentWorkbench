@@ -5,8 +5,7 @@ import { EmptyState } from '../ui/empty-state'
 export function WorkspaceEmptyState({ picking, chooseFolder }: {
   picking: boolean; chooseFolder: () => Promise<void>
 }) {
-  return <EmptyState variant="no-rooms" className="flex-1" title="暂无工作区"
-    description="选择本机文件夹创建工作区，再新建房间。"
+  return <EmptyState variant="no-workspace" className="flex-1"
     action={{ label: picking ? '等待系统窗口…' : '新建工作区', onClick: () => void chooseFolder(), disabled: picking }} />
 }
 
