@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createElement } from '../web/node_modules/react/index.js'
 import { renderToStaticMarkup } from '../web/node_modules/react-dom/server.node.js'
 import { createServer } from '../web/node_modules/vite/dist/node/index.js'
+import { roomRoster } from '../lib/control/room-inputs.mjs'
 
 const web = fileURLToPath(new URL('../web/', import.meta.url))
 const vite = await createServer({
@@ -64,6 +65,60 @@ test('message author uses stored label, current name, tombstone, sender, then ID
   assert.deepEqual(resolveMessageAuthor({ ...message, from: '' }), { label: 'removed', removed: true })
   assert.deepEqual(resolveMessageAuthor({ role: 'user', memberId: 'removed' }), { label: 'removed', removed: false })
   assert.deepEqual(resolveMessageAuthor({ role: 'member' }), { label: '', removed: false })
+})
+
+test('chair handover revokes dispatch and undo restores every seat through roomRoster', async () => {
+  const { buildRoleChange } = await vite.ssrLoadModule('/src/components/panels/MembersPanel.tsx')
+  const room = { memberIds: ['a', 'b', 'c'], chair: 'a', roster: {
+    a: { tier: 1, alwaysReply: true, canDispatch: true, instruction: '主持' },
+    b: { tier: 2, instruction: '编写' },
+    c: { tier: 1, canDispatch: true, instruction: '独立授权' },
+  } }
+  const original = structuredClone(room)
+  const { patch, reverse } = buildRoleChange(room, 'b', '总控')
+  const next = { ...room, chair: patch.chair }
+  next.roster = roomRoster(next, patch.roster, room.roster)
+  assert.equal(next.chair, 'b')
+  assert.equal(next.roster.a.canDispatch, false)
+  assert.deepEqual(next.roster.a, { tier: 1, alwaysReply: false, canDispatch: false, instruction: '主持' })
+  assert.deepEqual(next.roster.b, { tier: 1, alwaysReply: true, canDispatch: true, instruction: '编写' })
+  assert.deepEqual(next.roster.c, original.roster.c)
+  assert.deepEqual(reverse, { chair: original.chair, roster: original.roster })
+  const restored = { ...next, chair: reverse.chair }
+  restored.roster = roomRoster(restored, reverse.roster, next.roster)
+  assert.deepEqual(restored, original)
+  assert.deepEqual(room, original)
+  assert.equal(buildRoleChange(room, 'a', '开发'), undefined)
+})
+
+test('ordinary changes clear dispatch and legacy undo restores default seats', async () => {
+  const { buildRoleChange } = await vite.ssrLoadModule('/src/components/panels/MembersPanel.tsx')
+  const room = { memberIds: ['a', 'b'], chair: 'a' }
+  for (const [role, tier] of [['策划', 1], ['开发', 2]]) {
+    const roster = { b: { tier: 3 - tier, canDispatch: true, alwaysReply: true, instruction: '保留' } }
+    const { patch } = buildRoleChange({ ...room, roster }, 'b', role)
+    assert.deepEqual(patch.roster.b, { tier, alwaysReply: false, canDispatch: false, instruction: '保留' })
+  }
+  assert.deepEqual(buildRoleChange(room, 'b', '总控').reverse, { chair: 'a', roster: roomRoster(room) })
+})
+
+test('member drawer groups seats, hides empty roles and locks busy or archived assignments', async () => {
+  const { MembersPanel } = await vite.ssrLoadModule('/src/components/panels/MembersPanel.tsx')
+  const room = { memberIds: ['legacy', 'claude-gala'], chair: 'claude-gala', roster: { legacy: { tier: 2 } } }
+  const panel = props => renderToStaticMarkup(createElement(MembersPanel, {
+    members, room, save: async () => room, ...props,
+  }))
+  const idle = panel({})
+  assert.match(idle, /总控 · 1.*Claude.*开发 · 1.*旧渠道/)
+  assert.doesNotMatch(idle, /策划 ·|房间成员<|Claude · 切换角色/)
+  assert.match(idle, /旧渠道 · 切换角色/)
+  assert.match(panel({ running: true }), /旧渠道 · 接力执行中，结束后可改/)
+  assert.match(panel({ room: { ...room, archived: true } }), /旧渠道 · 已归档，无法修改角色/)
+  for (const status of ['working', 'awaiting']) {
+    const html = panel({ members: [{ ...members[0], status }, members[1]] })
+    assert.match(html, /旧渠道 · 执行中，结束后可改/)
+    assert.match(html, /停止 旧渠道/)
+  }
 })
 
 test('room forms, sidebar and settings show the roster appropriate to each view', async () => {

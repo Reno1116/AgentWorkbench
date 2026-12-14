@@ -5,12 +5,12 @@ import { Drawer } from '../ui/drawer'
 import { Segmented } from '../ui/segmented'
 
 type Panel = 'members' | 'changes'
-const tabs = [{ value: 'members', label: '成员' }, { value: 'changes', label: '改动' }] as const
 
-export function DrawerHost({ panel, onPanelChange, close, members, changes, file, pushed }: {
-  panel: Panel | null; onPanelChange: (panel: Panel) => void; close: () => void
+export function DrawerHost({ memberCount, panel, onPanelChange, close, members, changes, file, pushed }: {
+  memberCount?: number; panel: Panel | null; onPanelChange: (panel: Panel) => void; close: () => void
   members: ReactNode; changes: ReactNode; file?: ReactNode; pushed: boolean
 }) {
+  const tabs = [{ value: 'members', label: memberCount == null ? '成员' : '成员 · ' + memberCount }, { value: 'changes', label: '改动' }] as const
   const open = panel !== null || Boolean(file)
   return <Drawer key={file ? 'file' : 'inspector'} id="workbench-inspector" aria-label={file ? '文件详情' : '成员与改动'} open={open}
     className={pushed && open ? 'static col-start-3 row-start-1 min-h-0' : undefined}

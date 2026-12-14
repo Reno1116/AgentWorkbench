@@ -21,7 +21,7 @@ import { Drawer } from './components/ui/drawer'
 import { EmptyState } from './components/ui/empty-state'
 import { formatDate } from './lib/format'
 import { normalizeSnippet } from './lib/message-menu'
-import { type ChangeRecord, type FileTarget, type GalaxSendOptions, type GalaxUpgrade, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type RoomSwitches, type SettingsFields } from './types'
+import { type ChangeRecord, type FileTarget, type GalaxSendOptions, type GalaxUpgrade, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type SettingsFields } from './types'
 
 type Route = { kind: 'rooms' | 'history'; id?: string }
 type FileDrawer = FileTarget & { kind: 'file'; previous: DrawerView | null }
@@ -436,9 +436,10 @@ export default function App() {
     } finally { setControllingId(id => id === room.id ? '' : id) }
   }
 
-  async function patchRoomSwitches(target: Room, token: string, patch: RoomSwitches) {
+  async function patchCurrentRoom(target: Room, token: string, patch: Partial<Omit<Room, 'id'>>) {
     const { room: next } = await updateRoom(target.id, token, patch)
     current.updateRoom(next)
+    return next
   }
 
   async function send(options?: GalaxSendOptions) {
@@ -451,7 +452,7 @@ export default function App() {
       if (room.schema !== 2 && Array.from(sent.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match =>
         match[1] === 'codex' && !allMembers.some(member => member.id === 'codex') ? 'codex-me' : match[1])
         .some(id => allMembers.some(member => member.id === id && member.available) && !room.memberIds.includes(id))) {
-        await patchRoomSwitches(room, boot.token, { autoStart: room.autoStart ?? false })
+        await patchCurrentRoom(room, boot.token, { autoStart: room.autoStart ?? false })
       }
       const receipt = await sendRoomMessage(room.id, boot.token, { text: sent, replyTo: reply?.id, ...options })
       if (options?.attachments?.length && receipt.route === 'interject' && (receipt.outcome === 'rejected' || receipt.outcome === 'uncertain')) {
@@ -537,9 +538,11 @@ export default function App() {
         {!desktop && <Drawer id="workbench-sidebar" side="left" aria-label="会话列表" className="min-[1100px]:hidden" open={drawer === 'rooms'} onDismiss={closeDrawer}>
           {sidebar(true)}
         </Drawer>}
-        <DrawerHost panel={inspectorPanel} pushed={wideInspector} onPanelChange={changePanel} close={fileDrawer ? backFromFile : closeDrawer}
+        <DrawerHost memberCount={room?.memberIds.length} panel={inspectorPanel} pushed={wideInspector} onPanelChange={changePanel} close={fileDrawer ? backFromFile : closeDrawer}
           file={fileDrawer && boot ? <FilePanel key={JSON.stringify(fileDrawer)} target={fileDrawer} token={boot.token} back={backFromFile} /> : undefined}
-          members={<MembersPanel members={room ? roomDisplayMembers : allMembers} room={room} tombstones={boot?.tombstones} stop={id => void stop(id)} refresh={() => void refresh()} />}
+          members={<MembersPanel key={room?.id} running={running}
+            save={room && boot ? patch => patchCurrentRoom(room, boot.token, patch) : undefined}
+            members={room ? roomDisplayMembers : allMembers} room={room} tombstones={boot?.tombstones} stop={id => void stop(id)} />}
           changes={todo && boot ? <DiffPanel key={todo.room.id} {...todo} token={boot.token} recentChanges={recentChanges} error={feedback} />
             : <EmptyState variant="no-room-selected" />} />
       </>}>
@@ -566,10 +569,7 @@ export default function App() {
               members={members.map(member => allMembers.find(entry => entry.id === member.id) ?? member)}
               awaiting={pendingCount > 0 || pendingApprovals.length > 0}
               onSettings={() => setSetup('edit')} onMembers={() => setDrawer('members')}
-              onUpdateMemberModel={async (id, value) => {
-                const { room: next } = await updateRoom(room.id, boot.token, { memberModels: { [id]: value } })
-                current.updateRoom(next)
-              }} />
+              onUpdateMemberModel={async (id, value) => { await patchCurrentRoom(room, boot.token, { memberModels: { [id]: value } }) }} />
             <RoomMessages key={room.id} activity={current.activity} messages={current.data.messages} members={roomDisplayMembers} allMembers={allMembers} chair={room.chair} seats={room.roster} tombstones={boot.tombstones}
               onUpgrade={room.archived ? undefined : upgradeGalax}
               onQuote={room.archived ? undefined : (message, snippet) => quote(message, undefined, snippet)}
@@ -620,7 +620,7 @@ export default function App() {
       projects={projects} project={(setup === 'edit' ? roomProject : selectedProject ?? roomProject) ?? projects[0]} members={allMembers} room={setup === 'edit' ? room : undefined}
       defaults={boot.settings} templates={boot.templates} tombstones={boot.tombstones} submit={createOrUpdate} archive={archive} deleteRoom={requestDelete} close={() => setSetup(null)}
       flowLocked={Boolean(room?.archived || roomPending || running)} flowError={setup === 'edit' ? feedback : ''}
-      onFlowChange={patch => void runRoomControl((target, token) => patchRoomSwitches(target, token, patch))} />}
+      onFlowChange={patch => void runRoomControl((target, token) => patchCurrentRoom(target, token, patch))} />}
     {folder && <NewWorkspaceDialog key={folder.token} selection={folder} picking={picking} pickerError={pickerError}
       repick={chooseFolder} save={saveWorkspace} close={() => { setFolder(undefined); setPickerError('') }} />}
     {settingsOpen && boot && <SettingsDialog members={allMembers} settings={boot.settings} providers={boot.providers}
