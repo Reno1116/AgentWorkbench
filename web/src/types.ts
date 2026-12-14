@@ -3,7 +3,10 @@ export type MemberProtocol = 'openai' | 'anthropic'
 export type MemberTemplate = { id: string; name: string; protocol: MemberProtocol; baseUrl: string; vendor: string }
 export type MemberTombstone = { label: string; vendor: string; removedAt: string }
 
+export type ChannelAccess = Record<'install' | 'connect' | 'models' | 'autoCall' | 'relay', boolean>
+
 export type Member = {
+  channelAccess?: ChannelAccess
   supportsVision?: boolean
   id: string
   origin?: 'builtin' | 'custom'
@@ -69,6 +72,7 @@ export type PendingAction = {
   core?: boolean
 }
 export type Room = RoomSwitches & {
+  authorizedRoots?: string[]
   allowMemberWrite?: boolean
   approvalTier?: ApprovalTier
   memberModels?: Record<string, MemberOverride>
@@ -96,7 +100,7 @@ export type ApprovalRecord = {
   diffRef?: string | null
 }
 export type RoomRoster = Pick<Room, 'memberIds' | 'chair'>
-export type RoomFormFields = RoomRoster & RoomSwitches & {
+export type RoomFormFields = RoomRoster & RoomSwitches & Pick<Room, 'allowMemberWrite' | 'approvalTier'> & {
   title: string; project: string; templateId?: string; roster?: Room['roster']; dailyBudget?: number; maxRelay?: number
 }
 export type MemberOverride = { model: string; effort: string }
@@ -125,7 +129,7 @@ export type GalaxOptions = {
   draftJobId?: string; resolution?: '1080p' | '4K'
 }
 export type MessageAttachment = { id: string; filename: string; mime: string; bytes: number; url: string }
-export type GalaxSendOptions = { mentions?: string[]; galax?: GalaxOptions; attachments?: string[] }
+export type GalaxSendOptions = { mode?: 'read_only'; mentions?: string[]; galax?: GalaxOptions; attachments?: string[] }
 export type GalaxUpgrade = (result: GalaxResult, resolution: NonNullable<GalaxOptions['resolution']>) => Promise<void>
 type GalaxField = {
   key: string
@@ -190,6 +194,7 @@ export type RunActivity = {
 }
 
 export type ChatMessage = {
+  readOnly?: boolean
   runId?: string
   steps?: ActivityStep[]
   attachments?: MessageAttachment[]

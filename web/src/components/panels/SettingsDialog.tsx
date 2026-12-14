@@ -17,6 +17,7 @@ import { Switch } from '../ui/switch'
 import { AddChannelDialog, configReasons, protocolLabels } from './AddChannelDialog'
 import { ModelField } from './ModelField'
 import { MemberProfilesCard } from './MemberProfilesCard'
+import { ChannelPermissions } from './ChannelPermissions'
 import { QuotaDisplaySettings } from './QuotaDisplaySettings'
 import { AppearanceSettingsCard } from '../../theme/AppearanceSettingsCard'
 
@@ -152,7 +153,8 @@ function qualified(member: Member) {
   return member.configState !== 'unconfigured' && member.enabled !== false
 }
 
-function ModelSettingsRow({ member, pull, refreshing, override, change, disabled, configure, toggle, remove }: {
+function ModelSettingsRow({ member, pull, refreshing, override, change, disabled, configure, toggle, remove, token, refresh }: {
+  token: string; refresh: () => Promise<void>
   member: Member; pull?: () => Promise<void>; refreshing: boolean
   override: MemberOverride; change: (value: MemberOverride) => void; disabled: boolean
   configure: () => void; toggle: () => void; remove: (kind: 'channel' | 'key') => void
@@ -198,6 +200,7 @@ function ModelSettingsRow({ member, pull, refreshing, override, change, disabled
       </div>
     </div>
     <ModelEffortFields member={member} override={override} change={change} disabled={disabled || !qualified(member)} />
+    <ChannelPermissions member={member} token={token} refresh={refresh} disabled={disabled || refreshing} hasCatalog={hasCatalog(member)} />
     {pull && modelsStale && <p className="wb-caption text-t2">模型列表需要更新，可点击「刷新」</p>}
     {error && <p className="wb-caption text-danger" role="alert">{error}</p>}
   </div>
@@ -273,7 +276,7 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
   const autoRefreshStarted = useRef(false)
   const refreshable = members.filter(member => {
     const provider = providers?.[member.id]
-    return hasCatalog(member) && qualified(member) && (
+    return !member.gated && member.channelAccess?.models !== false && hasCatalog(member) && qualified(member) && (
       member.configState === 'configured' || member.accessType !== 'api' || provider?.configured || provider?.keySource === 'local-claude'
     )
   })
@@ -410,7 +413,7 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
           ].filter(group => group.members.length).map(group => <section key={group.title} className="grid gap-1">
             <h4 className="wb-title-sm text-t2">{group.title}</h4>
             <div className="divide-y divide-line">
-              {group.members.map(member => <ModelSettingsRow key={member.id} member={member}
+              {group.members.map(member => <ModelSettingsRow key={member.id} member={member} token={token} refresh={refresh}
                 refreshing={refreshingIds.includes(member.id)}
                 pull={refreshable.includes(member) ? async () => {
                   const [result] = await pullCatalogs([member.id])

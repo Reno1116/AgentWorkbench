@@ -4,7 +4,7 @@ import { createReviewRunner } from '../lib/control/review-runner.mjs';
 import { repairLimit, reviewDiffLimit } from '../lib/control/review.mjs';
 
 function fixture({ reply = '{"verdict":"pass","blockers":[]}', round = 0 } = {}) {
-  const room = { id: 'A', autoReview: true, memberIds: ['codex-me', 'deepseek'] };
+  const room = { id: 'A', allowMemberWrite: true, autoReview: true, memberIds: ['codex-me', 'deepseek'] };
   const rooms = new Map([[room.id, room]]);
   const records = new Map();
   const task = { room, kind: 'review', memberId: 'deepseek', authorVendor: 'codex', round,

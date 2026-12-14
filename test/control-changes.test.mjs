@@ -118,7 +118,7 @@ test('允许写入时，先梳理需求不创建工作树，随后要求修复�
   const room = await ws.room({ discussion: false });
   const metadata = join(ws.root, '.git', 'worktrees');
   await writeFile(metadata, 'block checkout');
-  const read = await ws.send(room, { text: '@claude-me 需要实现批量测试并验证修复，请你先帮我梳理清楚需求' });
+  const read = await ws.send(room, { mode: 'read_only', text: '@claude-me 需要实现批量测试并验证修复，请你先帮我梳理清楚需求' });
   assert.equal(read.status, 202);
   await ws.waitFor(room, (await read.json()).seq);
   assert.deepEqual((await ws.detail(room)).changes, []);
@@ -126,6 +126,22 @@ test('允许写入时，先梳理需求不创建工作树，随后要求修复�
   await rm(metadata);
   const change = await ws.draft(room, { text: '@claude-me 请你按照建议方案修复' });
   assert.ok(change);
+});
+
+test('工作树内本地提交仍按原始基线生成可验收的补丁', async t => {
+  const ws = await setup(t, { respond: async req => {
+    await writeFile(join(req.project, 'edit.txt'), 'committed\n');
+    await git(req.project, 'add', 'edit.txt');
+    await git(req.project, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Fixture local commit');
+  } });
+  const room = await ws.room({ approvalTier: 'full' });
+  const head = await git(ws.root, 'rev-parse', 'HEAD');
+  const change = await ws.draft(room);
+  assert.equal(change.status, 'awaiting');
+  assert.equal(await readFile(join(ws.root, 'edit.txt'), 'utf8'), 'original\n');
+  assert.equal((await ws.decide(room, change.changeId, 'apply')).status, 200);
+  assert.equal(await readFile(join(ws.root, 'edit.txt'), 'utf8'), 'committed\n');
+  assert.equal(await git(ws.root, 'rev-parse', 'HEAD'), head);
 });
 
 test('写回合隔离主工作区，新增、修改和删除准确进入补丁，事件仅含摘要', async t => {
@@ -264,7 +280,7 @@ test('跨房写者可并发，合并与回滚仍受主工作区锁约束', async
   assert.equal(await readFile(join(ws.root, 'edit.txt'), 'utf8'), 'changed\nsecond\n');
 });
 
-test('显式写模式同时点名多人时以只读派单', async t => {
+test('自动批准模式同时点名多人时分别使用隔离工作树', async t => {
   const ws = await setup(t);
   const room = await ws.room({ memberIds: [...members, 'glm'] });
   const response = await ws.send(room, { text: '@claude-me @glm 一起写', mode: 'write' });
@@ -273,8 +289,10 @@ test('显式写模式同时点名多人时以只读派单', async t => {
   assert.deepEqual(routed, ['claude-me', 'glm']);
   await ws.waitFor(room, seq, 'claude-me');
   await ws.waitFor(room, seq, 'glm');
-  await assert.rejects(stat(ws.worktreeRoot), { code: 'ENOENT' });
-  assert.equal((await ws.detail(room)).changes.length, 0);
+  const { changes } = await ws.detail(room);
+  assert.equal(changes.length, 2);
+  assert.notEqual(changes[0].changeId, changes[1].changeId);
+  assert.equal(await readFile(join(ws.root, 'edit.txt'), 'utf8'), 'original\n');
 });
 
 test('空改动只写系统消息，清理工作树且无持久化变更', async t => {

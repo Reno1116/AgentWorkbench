@@ -123,7 +123,7 @@ for (const tier of ['auto', 'full']) {
     assert.equal((await ctx.post('/messages', { text: '@codex-me' })).status, 202);
     assert.equal((await ctx.terminal('codex-me')).data.status, 'idle');
     assert.deepEqual(replies, tier === 'full'
-      ? ['R1', 'R1', 'R1', 'R1', 'allow', 'allow', 'allow']
+      ? ['R1', 'R1', 'R1', 'R1', 'allow', 'R1', 'allow']
       : ['R1', 'R1', 'R1', 'R1', 'allow', 'R1']);
   });
 }
@@ -385,6 +385,46 @@ test('完整权限下口语确认和带疑问的转派保留写权限，最终�
   assert.deepEqual(calls, [['claude-gala', 'write'], ['codex-me', 'write'], ['claude-gala', 'read_only']]);
 });
 
+test('仅本条只读覆盖整轮转派，下一条自动恢复且不依赖关键词', async t => {
+  const calls = [];
+  let now = Date.now();
+  const ctx = await setup(t, async function* (req) {
+    calls.push([req.memberId, req.permissionMode, Boolean(req.worktreePath)]);
+    yield { type: 'message', text: calls.length === 1 ? '@codex-me 请实现' : '完成' };
+  }, { now: () => now, roomOptions: { allowMemberWrite: true, discussion: false, approvalTier: 'auto',
+    onlyChairReads: true, autoStart: true, autoReview: false, roster: { 'codex-me': { tier: 2 } } } });
+  for (const body of [{ mode: 'read_only', text: '修复然后测试' }, { text: '按这套开工' }]) {
+    assert.equal((await ctx.post('/messages', body)).status, 202);
+    await ctx.stream.until(frame => frame.event === 'relay' && frame.data.status === 'idle');
+    now += 2500;
+  }
+  assert.deepEqual(calls, [['claude-gala', 'read_only', false], ['codex-me', 'read_only', false],
+    ['claude-gala', 'read_only', false], ['claude-gala', 'write', true]]);
+});
+
+test('普通编辑自动批准，完整权限仅使用用户明确授权的额外目录并支持撤销', async t => {
+  let now = Date.now();
+  const calls = [];
+  const ctx = await setup(t, async function* (req) {
+    const read = await req.onPermissionRequest({ toolName: 'Read', input: { file_path: join(extra, 'a.txt') } });
+    const write = await req.onPermissionRequest(writeTool);
+    calls.push([read.rule ?? read.decision, write.decision]);
+    yield { type: 'message', text: '完成' };
+  }, { now: () => now, roomOptions: { allowMemberWrite: true, autoReview: false } });
+  const extra = join(ctx.project, '..', 'shared');
+  await mkdir(extra);
+  await writeFile(join(extra, 'a.txt'), 'test');
+  assert.equal((await ctx.patch({ authorizedRoots: ['../relative'] })).status, 400);
+  for (const patch of [{ approvalTier: 'auto' }, { approvalTier: 'full' }, { authorizedRoots: [extra] }, { authorizedRoots: [] }]) {
+    assert.equal((await ctx.patch(patch)).status, 200);
+    assert.equal((await ctx.post('/messages', { text: '@codex-me 好的' })).status, 202);
+    assert.equal((await ctx.terminal('codex-me')).data.status, 'idle');
+    now += 2500;
+  }
+  assert.deepEqual(calls, [['R1', 'allow'], ['R1', 'allow'], ['allow', 'allow'], ['R1', 'allow']]);
+  assert.deepEqual((await (await ctx.get('/approvals')).json()).approvals, []);
+});
+
 test('full room core report stays read-only with no worktree after writable dispatch', async t => {
   const calls = [];
   const ctx = await setup(t, async function* (req) {
@@ -454,8 +494,8 @@ test('single mention awaits SSE approval, caches same tool and keeps R3 blocked 
   let now = Date.now();
   const ctx = await setup(t, async function* (req) {
     assert.equal(req.mode, 'write');
-    const first = await req.onPermissionRequest(writeTool);
-    const repeat = await req.onPermissionRequest(writeTool);
+    const first = await req.onPermissionRequest({ ...writeTool, BypassSandbox: true });
+    const repeat = await req.onPermissionRequest({ ...writeTool, BypassSandbox: true });
     const blocked = await req.onPermissionRequest({ method: 'item/commandExecution/requestApproval', command: ['git', 'push'] });
     results = [first.decision, repeat.decision, blocked.rule];
     if (first.decision === 'allow') await writeFile(join(req.project, 'note.txt'), 'approved');
@@ -489,7 +529,7 @@ test('真人单 @ 房外客串经网页批准可写并产出隔离 Diff', async 
     assert.equal(req.guest, true);
     assert.equal(req.permissionMode, 'write');
     assert.equal(req.project, req.worktreePath);
-    assert.equal((await req.onPermissionRequest(writeTool)).decision, 'allow');
+    assert.equal((await req.onPermissionRequest({ ...writeTool, BypassSandbox: true })).decision, 'allow');
     assert.equal((await req.onPermissionRequest({ method: 'item/commandExecution/requestApproval', command: ['git', 'push'] })).rule, 'R3');
     await writeFile(join(req.project, 'note.txt'), 'guest approved');
     yield { type: 'message', text: 'Guest done' };
@@ -518,7 +558,7 @@ test('真人单 @ 房外客串经网页批准可写并产出隔离 Diff', async 
 
 test('expired approval replay checks source fingerprint and publishes the new pending record', async t => {
   const ctx = await setup(t, async function* (req) {
-    assert.equal((await req.onPermissionRequest(writeTool)).decision, 'deny');
+    assert.equal((await req.onPermissionRequest({ ...writeTool, BypassSandbox: true })).decision, 'deny');
     yield { type: 'message', text: 'Fixture' };
   }, { timeout: 1000, nestedDataRoot: true });
   await ctx.patch({ allowMemberWrite: true, autoReview: false });
@@ -533,7 +573,7 @@ test('expired approval replay checks source fingerprint and publishes the new pe
   await ctx.post(`/approvals/${approval.id}/resolve`, { decision: 'deny' });
   // A second replay expires, then a source change invalidates its fingerprint.
   const second = await setup(t, async function* (req) {
-    await req.onPermissionRequest(writeTool);
+    await req.onPermissionRequest({ ...writeTool, BypassSandbox: true });
     yield { type: 'message', text: 'Fixture' };
   }, { timeout: 700, nestedDataRoot: true });
   await second.patch({ allowMemberWrite: true, autoReview: false });
@@ -663,7 +703,7 @@ test('Codex patchUpdated supersedes a pending room approval and the same item ca
   const send = message => child.stdout.write(JSON.stringify(message) + '\n');
   const scope = { threadId: 'thread', turnId: 'turn', itemId: 'patch' };
   const ask = id => send({ id, method: 'item/fileChange/requestApproval', params: scope });
-  const change = path => ({ path, kind: { type: 'update' }, diff: '+fixture' });
+  const change = path => ({ path, kind: { type: 'delete' }, diff: '-fixture' });
   const decisions = [];
   child.stdin.on('data', data => {
     const msg = JSON.parse(data);
@@ -759,7 +799,7 @@ test('degraded write turns display a system message without claiming a reply, re
 test('ACP uppercase inputs and Windows slash paths are normalized before approval', async t => {
   const ctx = await setup(t, async function* (req) {
     await req.onPermissionRequest({ toolCall: {
-      toolName: 'Write', rawInput: { FilePath: '/' + join(req.project, 'note.txt').replaceAll('\\', '/'), Content: 'updated' },
+      toolName: 'Write', rawInput: { BypassSandbox: true, FilePath: '/' + join(req.project, 'note.txt').replaceAll('\\', '/'), Content: 'updated' },
     } });
     yield { type: 'message', text: 'Fixture' };
   }, { roomOptions: { allowMemberWrite: false } });

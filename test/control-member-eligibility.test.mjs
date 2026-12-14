@@ -132,12 +132,15 @@ test('room forms, sidebar and settings show the roster appropriate to each view'
   const candidateCount = html => (html.match(/class="shrink-0 accent-accent"/g) ?? []).length
 
   const created = render(RoomFormDialog, form)
+  assert.match(created, /<option value="full" selected="">完整权限/)
+  assert.match(created, /确认完整权限并创建房间/)
   assert.match(created, /已跳过：已删除渠道（已移除）、停用渠道（已停用）、自定义名称（需配置）/)
   assert.match(created, /<option value="legacy" selected="">/)
   assert.equal(candidateCount(created), 2)
   assert.doesNotMatch(created, /去配置/)
 
   const edited = render(RoomFormDialog, { ...form, room })
+  assert.doesNotMatch(edited, /确认完整权限并创建房间/)
   assert.doesNotMatch(edited, /已跳过/)
   assert.match(edited, /<option value="removed" selected="">已删除渠道<\/option>/)
   assert.equal(candidateCount(edited), 5)
@@ -152,6 +155,57 @@ test('room forms, sidebar and settings show the roster appropriate to each view'
   const settings = render(RosterFields, { members, roster: { memberIds: ['disabled', 'unconfigured'], chair: 'disabled' } })
   assert.equal(candidateCount(settings), members.length)
   assert.match(settings, /<option value="disabled" selected="">停用渠道<\/option>/)
+})
+
+test('room permission entry shows actual mode, read-only overrides and channel restrictions', async () => {
+  const { roomMode, permissionPatch, memberPermission } = await vite.ssrLoadModule('/src/lib/roomPermissions.ts')
+  const { ApprovalMenu } = await vite.ssrLoadModule('/src/components/room/ApprovalMenu.tsx')
+  for (const mode of ['read_only', 'auto', 'full']) {
+    assert.equal(roomMode(permissionPatch(mode)), mode)
+  }
+  const room = { allowMemberWrite: true, approvalTier: 'full', roster: { a: { tier: 1 } } }
+  const render = (patch, readOnce = false) => renderToStaticMarkup(createElement(ApprovalMenu, {
+    room: { ...room, ...patch }, members: [], readOnce,
+  }))
+  assert.match(render({}), />完整权限</)
+  assert.match(render({ allowMemberWrite: false }), />只读模式</)
+  assert.match(render({ archived: true }), />只读模式</)
+  assert.match(render({ approvalTier: 'auto' }), />自动批准</)
+  assert.match(render({ discussion: true }), />讨论只读</)
+  assert.match(render({}, true), />仅本条只读</)
+  const member = { id: 'a', available: true, writeCapable: true }
+  assert.equal(memberPermission(room, member), '支持工作区写入')
+  assert.equal(memberPermission({ ...room, discussion: true }, member), '讨论只读')
+  assert.equal(memberPermission(room, { ...member, writeCapable: false, writeTransport: 'none' }), '渠道不支持写入')
+  assert.equal(memberPermission(room, { ...member, enabled: false }), '渠道已停用')
+  assert.equal(memberPermission(room, { ...member, gated: true }), '渠道已暂停')
+})
+
+test('额外目录须选择后确认，降级后仍可查看和撤销已有授权', async () => {
+  const { AuthorizedRootsDialog } = await vite.ssrLoadModule('/src/components/room/AuthorizedRootsDialog.tsx')
+  const render = patch => renderToStaticMarkup(createElement(AuthorizedRootsDialog, {
+    room: { title: '房间', allowMemberWrite: true, approvalTier: 'full', authorizedRoots: ['D:/assets'], ...patch },
+  }))
+  const current = render({})
+  assert.match(current, /修改不计入工作树补丁/)
+  assert.match(current, /选择目录/)
+  assert.doesNotMatch(current, /确认授权读写/)
+  const restricted = render({ allowMemberWrite: false })
+  assert.match(restricted, /仅完整权限时生效/)
+  assert.match(restricted, /D:\/assets.*撤销授权/)
+  assert.doesNotMatch(restricted, /选择目录/)
+})
+
+test('审批展示原因、目标路径和命令，保留 R6 逐次确认', async () => {
+  const { ApprovalCard } = await vite.ssrLoadModule('/src/components/room/ApprovalCard.tsx')
+  const render = patch => renderToStaticMarkup(createElement(ApprovalCard, {
+    member: '成员', fullTier: true, approval: {
+      tier: 'auto', kind: 'tool_call', decision: 'pending', tool: { name: 'Shell', command: 'npm ci', target: 'D:/src' }, ...patch,
+    },
+  }))
+  assert.match(render({}), /超出自动批准范围.*D:\/src.*npm ci/)
+  assert.match(render({ reason: 'bypass_sandbox' }), /沙箱外执行/)
+  assert.match(render({ rule: 'R6', tier: 'full' }), /修改授权控制配置.*确认本次修改控制配置/)
 })
 
 test('room settings and member lists keep built-in marks when only a saved ID remains', async () => {

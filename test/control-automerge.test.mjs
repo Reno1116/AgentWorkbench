@@ -20,7 +20,7 @@ const verifyInWorktree = {
   args: ['-e', "require('node:fs').writeFileSync('verify-ran', 'unexpected')"],
 };
 
-async function setup(t, { edit = root => writeFile(join(root, 'edit.txt'), changed) } = {}) {
+async function setup(t, { beforeReview, edit = root => writeFile(join(root, 'edit.txt'), changed) } = {}) {
   const temp = await temporaryData();
   let wire;
   t.after(async () => { await wire?.close(); await temp.remove(); });
@@ -50,7 +50,10 @@ async function setup(t, { edit = root => writeFile(join(root, 'edit.txt'), chang
     return '本轮写入完成';
   } }));
   fixtures.set('codex-me', fixtureAdapter('codex-me', {
-    respond: () => '{"verdict":"pass","blockers":[]}',
+    respond: async () => {
+      await beforeReview?.();
+      return '{"verdict":"pass","blockers":[]}';
+    },
   }));
   let token;
   async function restart() {
@@ -63,6 +66,7 @@ async function setup(t, { edit = root => writeFile(join(root, 'edit.txt'), chang
   const detail = async room => (await wire.request('/api/control' + roomPath(room))).json();
   const changePath = (room, change, action) => `${roomPath(room)}/changes/${change.changeId}/${action}`;
   return {
+    patchRoom: (room, body) => wire.write(roomPath(room), token, body, { method: 'PATCH' }),
     root, control, detail, restart, worktreeRoot, initial: commit, data: temp.directory,
     room: switches => wire.create(token, { memberIds: ['codex-me', 'claude-me'], allowMemberWrite: true, autoMerge: true, autoReview: false, ...switches }),
     async draft(room, until = ({ event, data }) => event === 'status' && data.memberId === 'claude-me' && ['idle', 'error'].includes(data.status)) {
@@ -191,6 +195,17 @@ for (const { name, path = 'edit.txt', edit, staged, headMoved } of [
       && change.conflict.options.every(option => text.includes(option))));
   });
 }
+
+test('审核过程中撤销写权限，审核通过仍保留候选，主目录不变', async t => {
+  const ws = await setup(t, { beforeReview: async () => {
+    assert.equal((await ws.patchRoom(room, { allowMemberWrite: false })).status, 200);
+  } });
+  const room = await ws.room({ autoReview: true, autoMerge: true });
+  const change = await ws.draft(room, approved('awaiting'));
+  assert.equal(change.review.verdict, 'pass');
+  assert.equal(change.requiresHumanMerge, true);
+  assert.deepEqual(await readFile(join(ws.root, 'edit.txt')), original);
+});
 
 test('自动合入关闭时审核通过仍待人工确认', async t => {
   const ws = await setup(t);

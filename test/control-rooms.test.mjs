@@ -155,7 +155,7 @@ test('global concurrency queues the fifth turn, busy members are isolated, and s
   const { token } = await wire.bootstrap();
   const room = await wire.create(token, { memberIds: members });
   const path = `/rooms/${room.id}`;
-  const result = await wire.write(`${path}/messages`, token, { text: '@all 并行' });
+  const result = await wire.write(`${path}/messages`, token, { text: '@all 并行', mode: 'read_only' });
   assert.equal(result.status, 202);
   assert.equal((await result.json()).routed.length, 6);
   const deletion = await wire.write(path, token, undefined, { method: 'DELETE' });

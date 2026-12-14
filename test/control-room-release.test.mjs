@@ -28,11 +28,13 @@ test('发布只识别直接指令，推送到 main 不授予合并权限', () =>
   }
   for (const event of [{ role: 'member' }, { routed: [memberId, 'other'] }, { routed: ['other'] },
     { text: '其他内容' }, { attachments: [{}] }]) assert.equal(intent('创建PR', event), undefined);
-  for (const task of [{ side: true }, { guest: true }, ...[{ approvalTier: 'auto' }, { archived: true },
+  for (const task of [{ side: true }, { guest: true }, ...[{ discussion: true }, { archived: true },
     { allowMemberWrite: false }, { memberIds: [] }].map(change => ({ room: { ...full, ...change } }))]) {
     assert.equal(intent('创建PR', {}, task), undefined);
   }
   assert.equal(intent('创建PR', {}, {}, 'non-git'), undefined);
+  assert.deepEqual(intent('创建PR', {}, { room: { ...full, approvalTier: 'auto' } }), pr);
+  for (const flag of ['replyTo', 'readOnly', 'queued']) assert.equal(intent('创建PR', { [flag]: true }), undefined);
 });
 
 async function fixture(t, defaultTimeoutMs = 5000) {
@@ -52,6 +54,25 @@ async function fixture(t, defaultTimeoutMs = 5000) {
   const decide = (record, decision) => resolveApproval(room.id, record.id, { decision });
   return { room, controller, approvalBus, invoke, decide, replayApproval };
 }
+
+test('完整权限明确指令只放行点名的步骤一次，隐含推送另行审批', async t => {
+  for (const text of ['创建PR', '推送并创建PR']) {
+    const logs = [], requests = [];
+    const event = { role: 'user', text, routed: [memberId] };
+    const task = { room: full, memberId, text, seq: 1, controller: new AbortController() };
+    const approve = releaseApprover({ task, intent: intent(text),
+      snapshot: { branch: 'room/test', sha: 'a'.repeat(40), files: ['ok.txt'] },
+      store: { room: () => full, state: () => ({ events: [event] }), log: (_, entries) => logs.push(...entries) },
+      approvalBus: { request(record) { requests.push(record); return { record, promise: Promise.resolve({ decision: 'allow' }) }; } } });
+    for (const action of ['push', 'create']) {
+      assert.equal(await approve({ action, command: action }), true);
+      assert.equal(await approve({ action, command: action }), false);
+    }
+    assert.equal(await approve({ action: 'merge' }), false);
+    assert.equal(requests.length, text === '创建PR' ? 1 : 0);
+    assert.equal(logs.length + requests.length, 2);
+  }
+});
 
 test('审批逐次绑定推送、建 PR、合并，禁止重入和会话授权', async t => {
   const { invoke, decide, approvalBus } = await fixture(t);

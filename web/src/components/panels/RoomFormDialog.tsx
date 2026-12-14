@@ -9,6 +9,8 @@ import { Card } from '../ui/card'
 import { Dialog } from '../ui/dialog'
 import { Input } from '../ui/input'
 import { Switch } from '../ui/switch'
+import { Select } from '../ui/select'
+import { permissionPatch, roomModes, type RoomMode } from '../../lib/roomPermissions'
 
 const templateDescriptions: Record<string, string> = {
   'teamily-v1': '多角色协作，配备专门的执行席',
@@ -96,6 +98,7 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
   archive: (value: boolean) => Promise<void>; deleteRoom: (room: Room) => void; close: () => void
 }) {
   const [title, setTitle] = useState(room?.title ?? '')
+  const [mode, setMode] = useState<RoomMode>('full')
   const [selectedProject, setProject] = useState(project?.id ?? projects[0]?.id ?? '')
   function preparePreset(next?: RoomTemplate) {
     const { kept, skipped } = filterEligible(next?.memberIds ?? defaults.defaultMemberIds, members, tombstones)
@@ -176,7 +179,7 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
     }
     void action(() => submit({
       title, project: selectedProject, ...roster, roster: nextRoster,
-      ...(!room && { ...switches, templateId: template?.id, maxRelay: template?.maxRelay, dailyBudget: template?.dailyBudget ?? defaults.dailyBudget }),
+      ...(!room && { ...switches, ...permissionPatch(mode), templateId: template?.id, maxRelay: template?.maxRelay, dailyBudget: template?.dailyBudget ?? defaults.dailyBudget }),
     }))
   }
 
@@ -241,6 +244,15 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
             </select>
           </label>
         </div>
+        <div className="grid gap-1">
+          <label className="flex items-center justify-between gap-2 wb-title-md">房间权限
+            <Select className="w-auto" disabled={pending} value={mode} aria-describedby="room-mode-help"
+              onChange={event => setMode(event.target.value as RoomMode)}>
+              {Object.entries(roomModes).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
+            </Select>
+          </label>
+          <p id="room-mode-help" className="wb-caption text-t2">{roomModes[mode].description}</p>
+        </div>
       </>}
       <RosterFields members={candidates} roster={roster} change={handleRosterChange} disabled={pending} minMembers={minMembers} seats={seats}
         onSeatChange={updateSeat} existingMemberIds={room?.memberIds} tombstones={tombstones} />
@@ -256,6 +268,7 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
               </select>
             </label>
           </div>
+          {flow.discussion && <p className="py-1 wb-caption text-warn">互相讨论期间，策划席保持只读。关闭后恢复房间权限。</p>}
           <FlowSwitch label="自动审核" checked={flow.autoReview} disabled={pending || Boolean(room?.archived)} change={autoReview => changeFlow({ autoReview })} />
           <FlowSwitch label="审核通过自动落地" checked={flow.autoMerge} disabled={flowDisabled} change={autoMerge => changeFlow({ autoMerge })} />
         </div>
@@ -269,7 +282,7 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
         </>}
         <Button disabled={pending} onClick={close}>取消</Button>
         <Button variant="primary" size="lg" type="submit" disabled={pending || roster.memberIds.length < minMembers || (!room && (!title.trim() || !selectedProject))}>
-          {pending ? '保存中' : room ? '保存' : '创建房间'}
+          {pending ? '保存中' : room ? '保存' : `确认${roomModes[mode].label}并创建房间`}
         </Button>
       </footer>
     </form>
