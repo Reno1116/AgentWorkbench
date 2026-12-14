@@ -12,6 +12,8 @@ export function NewWorkspaceDialog({ selection, picking, pickerError, repick, sa
   const [saving, setSaving] = useState(false)
   const [used, setUsed] = useState(false)
   const [error, setError] = useState('')
+  // 焦点由工作区流程按取消/成功和用户移焦情况恢复；阻止 Dialog 卸载时无条件还焦点。
+  const [focusFallback] = useState(() => typeof document === 'undefined' ? undefined : document.createElement('span'))
   const pending = saving || picking
   const valid = Boolean(label.trim()) && label.trim().length <= 120
 
@@ -26,7 +28,7 @@ export function NewWorkspaceDialog({ selection, picking, pickerError, repick, sa
     finally { setSaving(false) }
   }
 
-  return <Dialog label="新建工作区" size="md" onDismiss={() => { if (!pending) close() }}>
+  return <Dialog label="新建工作区" size="md" returnFocus={focusFallback} onDismiss={() => { if (!pending) close() }}>
     <form className="grid gap-3 p-4" onSubmit={submit}>
       <h2 className="wb-title-lg">新建工作区</h2>
       <div className="grid gap-1">

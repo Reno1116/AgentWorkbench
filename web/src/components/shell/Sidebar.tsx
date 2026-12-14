@@ -142,8 +142,7 @@ export function Sidebar({ accounts, projects, project, selectProject, expanded, 
           showArchived={showArchived} selected={project?.id === item.id} selection={selection} expanded={expanded.includes(item.id)}
           toggle={() => toggleProject(item.id)} select={() => selectProject(item)} newRoom={() => newRoom(item)}
           canCreate={canCreate} row={row} />)}
-      </ul> : <EmptyState variant="no-rooms" title="暂无工作区" description="选择本机文件夹以创建工作区。"
-        action={{ label: '新建工作区', onClick: newWorkspace, disabled: !workspaceReady || picking }} />)}
+      </ul> : <p className="px-2 py-3 wb-body text-t3">尚未创建工作区</p>)}
     </div>
 
     <div className="flex items-center justify-between gap-2 border-t border-line pt-2 text-[13px] text-t2">

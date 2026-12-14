@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { memberName } from './components/Identity'
-import { control, controlRelay, createWorkspace, decideAction, getFileMeta, mutation, openFile, patchSettings, pickWorkspaceFolder, request, sendRoomMessage, updateRoom, useBootstrap, useRoom, type FolderSelection } from './api'
+import { control, controlRelay, createWorkspace, decideAction, getFileMeta, mutation, openFile, patchSettings, request, sendRoomMessage, updateRoom, useBootstrap, useRoom } from './api'
 import { Composer, HistoryMessages, RoomHeader, RoomMessages, relayPaused, TodoBar, type Quote } from './components/room'
 import { ApprovalCard } from './components/room/ApprovalCard'
 import { DeleteRoomDialog, DiffPanel, MembersPanel, RoomFormDialog, SettingsDialog } from './components/panels'
 import { NewWorkspaceDialog } from './components/panels/NewWorkspaceDialog'
 import { AppShell } from './components/shell/AppShell'
 import { Sidebar } from './components/shell/Sidebar'
+import { WorkspaceEmptyState, useWorkspacePicker } from './components/shell/WorkspaceEmptyState'
 import { Toolbar, type DrawerView } from './components/shell/Toolbar'
 import { Button } from './components/ui/button'
 import { DrawerHost } from './components/shell/DrawerHost'
@@ -103,10 +104,6 @@ export default function App() {
   const [route, setRoute] = useState(currentRoute)
   const [projectFilter, setProjectFilter] = useState('')
   const [expandedWorkspaces, setExpandedWorkspaces] = useState(readExpandedWorkspaces)
-  const [folder, setFolder] = useState<FolderSelection>()
-  const [picking, setPicking] = useState(false)
-  const [pickerError, setPickerError] = useState('')
-  const [workspaceNotice, setWorkspaceNotice] = useState('')
   const initiallyOpened = useRef(false)
   const liveActivity = useRef(new Map<string, number>())
   const desktop = useBreakpoint('(min-width: 1100px)')
@@ -146,6 +143,8 @@ export default function App() {
   const [controllingId, setControllingId] = useState('')
   const [messageError, setMessageError] = useState<{ roomId: string; text: string }>()
   const { data: boot, error: bootError, refresh, update, removeRoom, updateSettings, updateProject } = useBootstrap()
+  const { folder, setFolder, picking, pickerError, setPickerError, workspaceNotice, setWorkspaceNotice, chooseFolder, closeWorkspace } =
+    useWorkspacePicker(boot?.token, () => setDrawer(value => value === 'rooms' ? null : value))
   useEffect(() => {
     if (!fileNotice) return
     const timer = window.setTimeout(() => setFileNotice(''), 3000)
@@ -321,22 +320,6 @@ export default function App() {
     setSetup(null)
     const next = recentRoom(rooms.filter(item => !root || item.project === root), boot?.roomActivity, liveActivity.current)
     navigate('rooms', next?.id)
-  }
-
-  async function chooseFolder() {
-    if (!boot || picking) return
-    setPicking(true)
-    setPickerError('')
-    setWorkspaceNotice('')
-    try {
-      const next = await pickWorkspaceFolder(boot.token)
-      if (!next.cancelled) {
-        setDrawer(value => value === 'rooms' ? null : value)
-        setFolder(next)
-      }
-    } catch (error) {
-      setPickerError(error instanceof Error ? error.message : '无法选择文件夹')
-    } finally { setPicking(false) }
   }
 
   async function saveWorkspace(label: string) {
@@ -611,7 +594,8 @@ export default function App() {
             : route.id ? current.error ? <EmptyState variant="error" className="flex-1" description={current.error}
               action={{ label: '重试', onClick: current.reload }} /> : <p role="status" className="m-auto text-t2">正在打开房间…</p>
               : !boot ? <p role="status" className="m-auto text-t2">正在加载工作台…</p>
-                : filteredRooms.length ? <EmptyState variant="no-room-selected" className="flex-1" />
+                : !bootError && !projects.length && !rooms.length ? <WorkspaceEmptyState picking={picking} chooseFolder={chooseFolder} />
+                  : filteredRooms.length ? <EmptyState variant="no-room-selected" className="flex-1" />
                   : <EmptyState variant="no-rooms" className="flex-1"
                     action={{ label: '新建房间', onClick: () => newRoom(), disabled: !canCreate }} />}
     </AppShell>
@@ -622,7 +606,7 @@ export default function App() {
       flowLocked={Boolean(room?.archived || roomPending || running)} flowError={setup === 'edit' ? feedback : ''}
       onFlowChange={patch => void runRoomControl((target, token) => patchCurrentRoom(target, token, patch))} />}
     {folder && <NewWorkspaceDialog key={folder.token} selection={folder} picking={picking} pickerError={pickerError}
-      repick={chooseFolder} save={saveWorkspace} close={() => { setFolder(undefined); setPickerError('') }} />}
+      repick={chooseFolder} save={saveWorkspace} close={closeWorkspace} />}
     {settingsOpen && boot && <SettingsDialog members={allMembers} settings={boot.settings} providers={boot.providers}
       rooms={rooms} memberTemplates={boot.memberTemplates} tombstones={boot.tombstones}
       token={boot.token} refresh={refresh} save={saveSettings} close={() => setSettingsOpen(false)} />}
