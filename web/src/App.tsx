@@ -131,7 +131,7 @@ export default function App() {
     },
   }), [inspectFile, rootKind, rootId])
   const [setup, setSetup] = useState<'create' | 'edit' | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState<false | 'top' | 'channels'>(false)
   const [deleteTarget, setDeleteTarget] = useState<{ room: Room; trigger: HTMLElement | null }>()
   const [archiving, setArchiving] = useState<string>()
   const [archiveError, setArchiveError] = useState('')
@@ -515,7 +515,7 @@ export default function App() {
       toolbar={<Toolbar project={roomProject?.label ?? selectedProject?.label ?? '全部工作区'}
         room={room?.title ?? history.record?.title ?? (historyMode ? '历史记录' : '协作房间')}
         connection={connection} memberCount={members.length} running={running || runningMembers.length > 0} pendingCount={pendingCount}
-        drawer={typeof drawer === 'string' ? drawer : null} onDrawer={toggleDrawer} onSettings={() => setSettingsOpen(true)} settingsAvailable={Boolean(boot)} />}
+        drawer={typeof drawer === 'string' ? drawer : null} onDrawer={toggleDrawer} onSettings={() => setSettingsOpen('top')} settingsAvailable={Boolean(boot)} />}
       sidebar={desktop ? sidebar() : null}
       overlays={<>
         {!desktop && <Drawer id="workbench-sidebar" side="left" aria-label="会话列表" className="min-[1100px]:hidden" open={drawer === 'rooms'} onDismiss={closeDrawer}>
@@ -600,14 +600,16 @@ export default function App() {
                     action={{ label: '新建房间', onClick: () => newRoom(), disabled: !canCreate }} />}
     </AppShell>
 
-    {setup && boot && (setup === 'create' || room) && <RoomFormDialog key={setup === 'edit' ? room?.id : 'new'}
+    {setup && boot && (setup === 'create' || room) && <RoomFormDialog openChannels={() => setSettingsOpen('channels')}
+      channelsOpen={settingsOpen === 'channels'} key={setup === 'edit' ? room?.id : 'new'}
       projects={projects} project={(setup === 'edit' ? roomProject : selectedProject ?? roomProject) ?? projects[0]} members={allMembers} room={setup === 'edit' ? room : undefined}
       defaults={boot.settings} templates={boot.templates} tombstones={boot.tombstones} submit={createOrUpdate} archive={archive} deleteRoom={requestDelete} close={() => setSetup(null)}
       flowLocked={Boolean(room?.archived || roomPending || running)} flowError={setup === 'edit' ? feedback : ''}
       onFlowChange={patch => void runRoomControl((target, token) => patchCurrentRoom(target, token, patch))} />}
     {folder && <NewWorkspaceDialog key={folder.token} selection={folder} picking={picking} pickerError={pickerError}
       repick={chooseFolder} save={saveWorkspace} close={closeWorkspace} />}
-    {settingsOpen && boot && <SettingsDialog members={allMembers} settings={boot.settings} providers={boot.providers}
+    {settingsOpen && boot && <SettingsDialog startAtChannels={settingsOpen === 'channels'}
+      members={allMembers} settings={boot.settings} providers={boot.providers}
       rooms={rooms} memberTemplates={boot.memberTemplates} tombstones={boot.tombstones}
       token={boot.token} refresh={refresh} save={saveSettings} close={() => setSettingsOpen(false)} />}
     {deleteTarget && <DeleteRoomDialog room={deleteTarget.room} trigger={deleteTarget.trigger} remove={confirmDelete} close={() => setDeleteTarget(undefined)} />}

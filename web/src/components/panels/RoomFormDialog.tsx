@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { X, Trash2 } from 'lucide-react'
 import type { Member, MemberTombstone, Project, Room, RoomFormFields, RoomRoster, RoomSwitches, RoomTemplate, RosterSeat, Settings } from '../../types'
 import { filterEligible, isMemberEligible, memberBadgeState, reasonLabels, resolveChair } from '../../lib/memberEligibility'
@@ -90,7 +90,9 @@ function FlowSwitch({ label, checked = false, disabled, change }: {
   </div>
 }
 
-export function RoomFormDialog({ projects, project, members, room, defaults, templates = [], tombstones, submit, archive, deleteRoom, close, flowLocked, flowError, onFlowChange }: {
+export function RoomFormDialog({ channelsOpen, openChannels, projects, project, members, room, defaults, templates = [], tombstones, submit, archive, deleteRoom, close, flowLocked, flowError, onFlowChange }: {
+  channelsOpen: boolean
+  openChannels: () => void
   projects: Project[]; project?: Project; members: Member[]; room?: Room; defaults: Settings; templates?: RoomTemplate[]
   tombstones?: Record<string, MemberTombstone>
   submit: (body: RoomFormFields) => Promise<void>
@@ -104,13 +106,25 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
     const { kept, skipped } = filterEligible(next?.memberIds ?? defaults.defaultMemberIds, members, tombstones)
     return { roster: { memberIds: kept, chair: resolveChair(kept, next?.chair ?? defaults.defaultChair) }, skipped }
   }
-  const [preset, setPreset] = useState(() => room
-    ? { roster: { memberIds: room.memberIds, chair: room.chair }, skipped: [] }
-    : preparePreset())
-  const [showSkipped, setShowSkipped] = useState(true)
-  const [roster, setRoster] = useState<RoomRoster>(preset.roster)
-  const [seats, setSeats] = useState<Record<string, RosterSeat>>(() => room?.roster ? { ...room.roster } : {})
+  const memberArea = useRef<HTMLDivElement>(null)
+  const configureButton = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !channelsOpen) {
+      const target = configureButton.current ?? memberArea.current?.querySelector<HTMLInputElement>('input[type="checkbox"]:enabled')
+      target?.focus()
+    }
+    wasOpen.current = channelsOpen
+  }, [channelsOpen])
   const [template, setTemplate] = useState<RoomTemplate>()
+  const preset = room
+    ? { roster: { memberIds: room.memberIds, chair: room.chair }, skipped: [] }
+    : preparePreset(template)
+  const [showSkipped, setShowSkipped] = useState(true)
+  const [selection, setRoster] = useState<RoomRoster>(preset.roster)
+  const kept = room ? selection.memberIds : filterEligible(selection.memberIds, members).kept
+  const roster = room ? selection : { memberIds: kept, chair: resolveChair(kept, selection.chair) }
+  const [seats, setSeats] = useState<Record<string, RosterSeat>>(() => room?.roster ? { ...room.roster } : {})
   const [switches, setSwitches] = useState<RoomSwitches>({
     autoStart: defaults.autoStart ?? false, onlyChairReads: defaults.onlyChairReads ?? false,
     autoReview: true, autoMerge: false, discussion: false, discussionMaxRounds: 3,
@@ -124,7 +138,6 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
     setTemplate(next)
     if (!title.trim() || title === template?.label) setTitle(next?.label ?? '')
     const prepared = preparePreset(next)
-    setPreset(prepared)
     setShowSkipped(true)
     setRoster(prepared.roster)
     setSeats(next?.roster ? { ...next.roster } : {})
@@ -193,7 +206,7 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
     || (room?.memberIds.includes(member.id) && roster.memberIds.includes(member.id)))
 
   return <Dialog label={heading} onDismiss={() => { if (!pending) close() }} size="md">
-    <form className="grid gap-4 p-4" onSubmit={handleSubmit}>
+    <form className="grid grid-cols-1 gap-4 p-4 wrap-anywhere" onSubmit={handleSubmit}>
       <header className="flex items-center justify-between gap-2">
         <h2 className="wb-title-lg">{heading}</h2>
         <Button variant="ghost" size="icon" aria-label="关闭" onClick={close} disabled={pending}><X size={15} strokeWidth={1.5} /></Button>
@@ -234,12 +247,12 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
             </ul>
           </div>
         </fieldset>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="grid gap-1 wb-caption text-t2">房间名称
-            <Input autoFocus required maxLength={120} value={title} disabled={pending} onChange={event => setTitle(event.target.value)} placeholder="例如：方案会诊" />
+        <div className="grid min-w-0 grid-cols-2 gap-2">
+          <label className="grid min-w-0 grid-cols-1 gap-1 wb-caption text-t2">房间名称
+            <Input className="min-w-0 w-full" autoFocus required maxLength={120} value={title} disabled={pending} onChange={event => setTitle(event.target.value)} placeholder="例如：方案会诊" />
           </label>
-          <label className="grid gap-1 wb-caption text-t2">工作区
-            <select className="wb-select" value={selectedProject} disabled={pending} onChange={event => setProject(event.target.value)} required>
+          <label className="grid min-w-0 grid-cols-1 gap-1 wb-caption text-t2">工作区
+            <select className="wb-select min-w-0 w-full truncate" value={selectedProject} disabled={pending} onChange={event => setProject(event.target.value)} required>
               {projects.map(project => <option value={project.id} key={project.id}>{project.label}</option>)}
             </select>
           </label>
@@ -254,8 +267,20 @@ export function RoomFormDialog({ projects, project, members, room, defaults, tem
           <p id="room-mode-help" className="wb-caption text-t2">{roomModes[mode].description}</p>
         </div>
       </>}
-      <RosterFields members={candidates} roster={roster} change={handleRosterChange} disabled={pending} minMembers={minMembers} seats={seats}
-        onSeatChange={updateSeat} existingMemberIds={room?.memberIds} tombstones={tombstones} />
+      <div ref={memberArea} role="group" aria-label="房间成员" className="grid min-w-0 grid-cols-1 gap-4">
+        {!room && candidates.length < minMembers && <div className="flex items-center gap-1 rounded-sm border border-line px-1.5 py-1">
+          <p role="status" className="min-w-0 flex-1 wb-caption text-warn wrap-anywhere">
+            可选 {candidates.length} 名，还缺 {minMembers - candidates.length} 名
+            <span className="block">停用或未配置不可选</span>
+          </p>
+          <Button ref={configureButton} className="shrink-0" size="sm" disabled={pending} onClick={event => {
+            event.currentTarget.focus()
+            openChannels()
+          }}>配置模型渠道</Button>
+        </div>}
+        <RosterFields members={candidates} roster={roster} change={handleRosterChange} disabled={pending} minMembers={minMembers} seats={seats}
+          onSeatChange={updateSeat} existingMemberIds={room?.memberIds} tombstones={tombstones} />
+      </div>
       <fieldset className="min-w-0 border-t border-line pt-1">
         <legend className="pr-2 wb-title-md">流程</legend>
         <div className="divide-y divide-line">

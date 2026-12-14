@@ -209,7 +209,8 @@ function ModelSettingsRow({ member, pull, refreshing, override, change, disabled
   </div>
 }
 
-export function SettingsDialog({ members, settings, providers, rooms, memberTemplates, tombstones, token, refresh, save, close }: {
+export function SettingsDialog({ startAtChannels, members, settings, providers, rooms, memberTemplates, tombstones, token, refresh, save, close }: {
+  startAtChannels?: boolean
   members: Member[]; settings: Settings; providers?: Partial<Record<string, ProviderInfo>>; token: string; refresh: () => Promise<void>
   rooms: Room[]; memberTemplates?: MemberTemplate[]; tombstones?: Record<string, MemberTombstone>
   save: (value: Partial<SettingsFields>) => Promise<void>; close: () => void
@@ -238,6 +239,9 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
   useEffect(() => {
     const target = opener.current
     target.mounted = true
+    const heading = startAtChannels && document.getElementById('adapter-settings-heading')
+    if (heading) heading.focus({ preventScroll: true })
+    if (heading) heading.scrollIntoView({ block: 'start' })
     return () => {
       target.mounted = false
       // Both native dialogs must finish their own focus cleanup first.
@@ -406,7 +410,7 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
         {tab === 'personalization' && <AppearanceSettingsCard />}
         {tab === 'workbench' && <Card className="grid gap-3" aria-labelledby="adapter-settings-heading">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="wb-title-md" id="adapter-settings-heading">模型渠道</h3>
+            <h3 className="wb-title-md" id="adapter-settings-heading" tabIndex={-1}>模型渠道</h3>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1 wb-caption text-t2">
                 <Switch checked={showUnconfigured} disabled={busy}
