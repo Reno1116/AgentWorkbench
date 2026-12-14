@@ -18,6 +18,7 @@ import { AddChannelDialog, configReasons, protocolLabels } from './AddChannelDia
 import { ModelField } from './ModelField'
 import { MemberProfilesCard } from './MemberProfilesCard'
 import { ChannelPermissions } from './ChannelPermissions'
+import { DesktopUpdateSettings } from './DesktopUpdateSettings'
 import { QuotaDisplaySettings } from './QuotaDisplaySettings'
 import { AppearanceSettingsCard } from '../../theme/AppearanceSettingsCard'
 
@@ -228,6 +229,11 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
   const [channelError, setChannelError] = useState('')
   const showUnconfigured = Boolean(settings.showUnconfiguredMembers)
   const busy = pending || channelBusy
+  const unsaved = Object.keys(profiles).length > 0 || Object.keys(overrides).length > 0 ||
+    dailyBudget !== String(settings.dailyBudget ?? 60) || switches.autoStart !== (settings.autoStart ?? false) ||
+    switches.onlyChairReads !== (settings.onlyChairReads ?? false) || roster.chair !== settings.defaultChair ||
+    roster.memberIds.length !== settings.defaultMemberIds.length ||
+    roster.memberIds.some((id, index) => id !== settings.defaultMemberIds[index])
   const dismiss = () => { if (!busy) close() }
   const activeIds = new Set(members.map(member => member.id))
   const retainedIds = [...new Set([...settings.defaultMemberIds, ...roster.memberIds])]
@@ -366,6 +372,8 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
         <Segmented label="设置页签" value={tab} options={settingsTabs} onChange={setTab} disabled={pending} />
       </div>
       <div className="min-h-0 space-y-3 overflow-auto overscroll-contain p-4">
+        {tab === 'workbench' && <DesktopUpdateSettings unsaved={unsaved} dismiss={dismiss}
+          busy={busy || processing || Boolean(channelDialog || confirmation)} />}
         <form className="grid gap-3" id="workbench-settings-form" onSubmit={submit}>
           {tab === 'personalization' && <>
             <QuotaDisplaySettings />

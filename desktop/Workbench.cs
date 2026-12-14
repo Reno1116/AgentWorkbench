@@ -58,6 +58,7 @@ sealed partial class Workbench : Form
             menu.Items.Add(label, null, async (_, _) => await Run(command));
         Item("打开工作台", "--open");
         menu.Items.Add(new ToolStripSeparator());
+        AddUpdates(menu);
         Item("重新构建并重启", "--update");
         Item("仅重启服务", "--restart");
         menu.Items.Add(new ToolStripSeparator());
@@ -100,7 +101,8 @@ sealed partial class Workbench : Form
 
     void State(string text, Color color)
     {
-        if (!icons.TryGetValue(color.Name, out var icon))
+        string key = color.Name + updateDot;
+        if (!icons.TryGetValue(key, out var icon))
         {
             using var bmp = new Bitmap(32, 32);
             using var g = Graphics.FromImage(bmp);
@@ -109,8 +111,9 @@ sealed partial class Workbench : Form
             g.FillEllipse(brush, 1, 1, 30, 30);
             using var pen = new Pen(Color.White, 3);
             g.DrawLines(pen, new Point[] { new(7, 11), new(12, 22), new(16, 14), new(20, 22), new(25, 11) });
+            if (updateDot) g.FillEllipse(Brushes.Red, 20, 0, 12, 12);
             var handle = bmp.GetHicon();
-            icons[color.Name] = icon = (Icon)Icon.FromHandle(handle).Clone();
+            icons[key] = icon = (Icon)Icon.FromHandle(handle).Clone();
             DestroyIcon(handle);
         }
         tray.Icon = icon;
@@ -149,7 +152,8 @@ sealed partial class Workbench : Form
         if (web.CoreWebView2 != null) return;
         var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(home, "browser"));
         await web.EnsureCoreWebView2Async(env);
-        web.CoreWebView2!.NavigationStarting += (_, e) => {
+        web.CoreWebView2!.WebMessageReceived += UpdateMessage;
+        web.CoreWebView2.NavigationStarting += (_, e) => {
             if (!e.Uri.StartsWith(service.Url + "/", StringComparison.Ordinal)) e.Cancel = true;
         };
         web.CoreWebView2.NewWindowRequested += (_, e) => {
