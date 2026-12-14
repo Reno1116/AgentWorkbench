@@ -38,13 +38,14 @@ function visibleProse(text: string): string {
 }
 
 export function forwardDraft(draft: string, memberId: string, schema?: number): string {
-  const prose = schema === 2 ? visibleProse(draft) : draft
-  const mentions = prose.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu)
-  for (const match of mentions) {
-    if (match[1] === memberId) return draft
-  }
+  if (draftMentions(draft, schema).includes(memberId)) return draft
   // Preserve a first-line quote/fence as a line-start construct when prepending.
   const firstLine = draft.split('\n', 1)[0]
   const separator = schema === 2 && /^(?:\s*>| {0,3}(?:`{3,}|~{3,}))/.test(firstLine) ? '\n' : ''
   return `@${memberId} ${separator}${draft}`
+}
+
+export function draftMentions(draft: string, schema?: number): string[] {
+  const prose = schema === 2 ? visibleProse(draft) : draft
+  return Array.from(prose.matchAll(/(?:^|[^A-Za-z0-9_@.%+\-])@([\p{L}\p{N}_-]+)/gu), match => match[1])
 }

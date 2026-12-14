@@ -8,7 +8,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, ty
 import { AccountBadge, Avatar, memberName, statusText } from '../Identity'
 import { Icon } from '../Icon'
 import { Button } from '../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { formatCount } from '../../lib/format'
+import { composerRecipient } from '../../lib/composer-recipient'
 import { sendRoomMessage, uploadRoomImage } from '../../api'
 import type { GalaxSendOptions, Member, Room } from '../../types'
 
@@ -131,8 +133,9 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
   }
   const interjectHits = new Set(runningMembers.filter(member => mentions.has(member.id)).map(member => member.id))
   const runningLabel = runningMembers.map(member => `@${member.id}`).join('、')
-  const recipientName = defaultGalax ? 'galax' : recipient
+  const recipientHint = composerRecipient(text, room.schema, members, allMembers, recipient, defaultGalax, memberName)
   const runningHint = runningLabel && `${runningLabel} 运行中；单独 @ 运行中成员可纠偏，@ 空闲成员可并行提问`
+  const recipientDescription = [recipientHint.description, runningHint].filter(Boolean).join('；')
   const [focus, setFocus] = useState(false)
   const [cursor, setCursor] = useState(0)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -320,11 +323,13 @@ export function Composer({ text, setText, members, allMembers, recipient, runnin
         <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
           <ApprovalMenu room={room} members={members} token={token} busy={running} readOnce={readOnce} setReadOnce={setReadOnce}
             permissionsDisabled={permissionsDisabled || sending || studioSending} changePermissions={changePermissions} />
-          <span id={recipientId} className="composer-recipient-tag" title={runningHint || recipientName}>
-            {runningHint && <i aria-hidden="true" className="mr-1 inline-block size-1.5 rounded-full bg-ok align-middle" />}
-            发给 {recipientName}
-            {runningHint && <span className="sr-only"> {runningHint}</span>}
-          </span>
+          <Tooltip><TooltipTrigger asChild>
+            <span id={recipientId} tabIndex={0} className="composer-recipient-tag relative min-w-0 overflow-hidden">
+              {runningHint && <i aria-hidden="true" className="mr-1 inline-block size-1.5 rounded-full bg-ok align-middle" />}
+              <span aria-hidden="true">{recipientHint.label}</span>
+              <span className="sr-only">{recipientDescription}</span>
+            </span>
+          </TooltipTrigger><TooltipContent className="max-w-72 break-words">{recipientDescription}</TooltipContent></Tooltip>
           <Button variant="primary" size="lg" className="send-button shrink-0" type="submit" disabled={sendLocked || !text.trim()}>
             {sending ? '发送中' : interjectHits.size ? '插话' : '发送'}<Icon name="send" size={15} />
           </Button>
