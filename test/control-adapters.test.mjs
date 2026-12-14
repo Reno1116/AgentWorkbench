@@ -166,9 +166,9 @@ test('compatible providers select the native write protocol with the configured 
   if (process.platform === 'win32') await writeFile(join(tmp.directory, 'claude.cmd'), '@exit /b 1');
   const fallback = createRegistry(store, new Map(), {
     fetchImpl: async (url, options) => {
-      assert.equal(String(url), 'https://fixture.invalid/api/chat/completions');
+      assert.equal(String(url), 'https://fixture.invalid/api/v1/messages');
       assert.equal(JSON.parse(options.body).model, 'synthetic-model');
-      return Response.json({ choices: [{ message: { content: 'Read-only API fallback' } }] });
+      return Response.json({ content: [{ type: 'text', text: 'Read-only API fallback' }] });
     },
   });
   const readOnly = (await fallback.members({ status: 'ok', channels: {} })).get('fixture-anthropic').adapter;
@@ -259,7 +259,7 @@ test('local process fixtures use prompt files, return native IDs and resume thei
     'claude-me': { model: 'sonnet' }, 'claude-gala': { effort: 'max' },
   } }, { method: 'PATCH' });
   assert.equal(response.status, 200);
-  const room = await wire.create(token, { memberIds: factories.map(([id]) => id) });
+  const room = await wire.create(token, { allowMemberWrite: false, memberIds: factories.map(([id]) => id) });
   const path = `/rooms/${room.id}`;
   stream = await readStream(wire.base, `/api/control${path}/events`);
   for (const [id] of factories) {
@@ -307,7 +307,7 @@ test('Claude me keeps its own session across transport errors and never calls a 
   let stream;
   t.after(async () => { stream?.close(); await wire.close(); await tmp.remove(); });
   const { token } = await wire.bootstrap();
-  const room = await wire.create(token, { memberIds: ['claude-gala', 'claude-me', 'codex-me'] });
+  const room = await wire.create(token, { allowMemberWrite: false, memberIds: ['claude-gala', 'claude-me', 'codex-me'] });
   const path = `/rooms/${room.id}`;
   stream = await readStream(wire.base, `/api/control${path}/events`);
   for (const [status, code] of [['idle', undefined], ['offline', 'ADAPTER_OFFLINE'], ['error', 'ADAPTER_ERROR'], ['idle', undefined]]) {

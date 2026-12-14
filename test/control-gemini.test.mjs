@@ -70,7 +70,7 @@ test('Gemini preserves partial text before reporting a failed process', async ()
   ]);
 });
 
-test('the room reports EMPTY_REPLY on SSE when an adapter yields no events', async t => {
+test('a read-only room reports EMPTY_REPLY on SSE when an adapter yields no events', async t => {
   const tmp = await temporaryData();
   const fixtures = defaultFixtures();
   const memberId = 'codex-me';
@@ -82,7 +82,7 @@ test('the room reports EMPTY_REPLY on SSE when an adapter yields no events', asy
   t.after(async () => { stream?.close(); await wire?.close(); await tmp.remove(); });
   wire = await startFixture(tmp.directory, { fixtures });
   const { token } = await wire.bootstrap();
-  const room = await wire.create(token);
+  const room = await wire.create(token, { allowMemberWrite: false });
   const path = `/rooms/${room.id}`;
   stream = await readStream(wire.base, `/api/control${path}/events`);
   const sent = await wire.write(`${path}/messages`, token, { text: `@${memberId} fixture` });

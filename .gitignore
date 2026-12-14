@@ -12,4 +12,6 @@ assets/
 !/web/src/assets/
 !/web/src/assets/**
 build/
+desktop/bin/
+desktop/obj/
 public/media/*.mp4

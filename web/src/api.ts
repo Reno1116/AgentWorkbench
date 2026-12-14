@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createActivityFeed } from './lib/activity-feed'
+import { createQuotaQuery } from './lib/quota-api'
+import { queryExclusive } from './lib/portalQuota'
 import type { Bootstrap, MemberStatus, Project, ProviderId, ProviderInfo, ProviderPatch, Room, RoomDetail, Settings } from './types'
 import type { ApprovalDecision, ApprovalRecord, ApprovalTier, ChangeDiff, ChangeRecord, Member, MessageRead, PendingAction, RelayState, SendMessageReceipt } from './types'
 import type { FileMeta, FileOpenMode, FileTarget, GalaxCapabilities, GalaxQuota, GalaxSendOptions } from './types'
 import type { MemberProtocol, MemberTemplate, MemberTombstone, MessageAttachment, SettingsFields } from './types'
-
 type BootstrapResponse = Omit<Bootstrap, 'templates'> & {
   templates?: (Omit<NonNullable<Bootstrap['templates']>[number], 'label'> & { title?: string; label?: string })[]
 }
-
 export const control = '/api/control'
+export const getAccountQuota = createQuotaQuery(request, queryExclusive)
 export { galaxArtifactUrl } from './lib/galax-api'
 const galax = control + '/galax'
 export const getGalaxCapabilities = (signal?: AbortSignal) => request<GalaxCapabilities>(galax + '/capabilities', { signal })

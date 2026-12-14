@@ -16,6 +16,8 @@ import { Badge } from '../ui/badge'
 import { Switch } from '../ui/switch'
 import { AddChannelDialog, configReasons, protocolLabels } from './AddChannelDialog'
 import { ModelField } from './ModelField'
+import { MemberProfilesCard } from './MemberProfilesCard'
+import { QuotaDisplaySettings } from './QuotaDisplaySettings'
 import { AppearanceSettingsCard } from '../../theme/AppearanceSettingsCard'
 
 const defaultOverride = { model: '', effort: '' }
@@ -362,45 +364,12 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
       </div>
       <div className="min-h-0 space-y-3 overflow-auto overscroll-contain p-4">
         <form className="grid gap-3" id="workbench-settings-form" onSubmit={submit}>
-          {tab === 'personalization' && <Card className="grid gap-2" aria-labelledby="member-profiles-heading">
-            <h3 className="wb-title-md" id="member-profiles-heading">成员头像与名称</h3>
-            <p className="wb-caption text-t2">仅改显示名，不影响 @id 点名</p>
-            <div className="divide-y divide-line">
-              {members.filter(member => qualified(member) || settings.memberProfiles?.[member.id] || profiles[member.id]).map(member => {
-                const { id, vendor, accountKind } = member
-                const draft = profiles[id]
-                const avatar = draft?.avatar === null ? undefined : draft?.avatar ?? member.avatar
-                const defaultName = memberName({ ...member, displayName: undefined })
-                const busy = pending || uploads[id]
-                const uploadId = `member-avatar-${id}`
-                return <div key={id} className="grid min-w-0 gap-2 py-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <Avatar id={id} accountKind={accountKind} vendor={vendor} src={avatar} />
-                    <div className="flex min-w-0 flex-1 items-center gap-1">
-                      <span className="truncate" title={member.label}>{defaultName}</span><AccountBadge kind={accountKind} />
-                    </div>
-                    <input id={uploadId} type="file" hidden accept="image/png,image/jpeg,image/webp" disabled={busy}
-                      onChange={event => {
-                        const file = event.currentTarget.files?.[0]
-                        event.currentTarget.value = ''
-                        if (file) void upload(id, file)
-                      }} />
-                    <Button type="button" disabled={busy} aria-label={`上传 ${member.label} 头像`}
-                      onClick={() => document.getElementById(uploadId)?.click()}>{uploads[id] ? '处理中…' : '上传'}</Button>
-                    <Button type="button" disabled={busy || !avatar} aria-label={`恢复 ${member.label} 默认头像`}
-                      onClick={() => {
-                        updateProfile(id, { avatar: null })
-                        setUploadErrors(current => ({ ...current, [id]: '' }))
-                      }}>恢复默认</Button>
-                    <Input className="w-full min-[560px]:w-44" aria-label={`${member.label} 显示名`} maxLength={24} placeholder={defaultName}
-                      value={draft?.name ?? member.displayName ?? ''} disabled={pending}
-                      onChange={event => updateProfile(id, { name: event.currentTarget.value })} />
-                  </div>
-                  {uploadErrors[id] && <p className="wb-caption text-danger" role="alert">{uploadErrors[id]}</p>}
-                </div>
-              })}
-            </div>
-          </Card>}
+          {tab === 'personalization' && <>
+            <QuotaDisplaySettings />
+            <MemberProfilesCard members={members.filter(member => qualified(member) || settings.memberProfiles?.[member.id] || profiles[member.id])}
+              profiles={profiles} uploads={uploads} uploadErrors={uploadErrors} pending={pending} upload={upload}
+              updateProfile={updateProfile} clearError={id => setUploadErrors(current => ({ ...current, [id]: '' }))} />
+          </>}
           {tab === 'workbench' && <Card className="grid gap-2" aria-labelledby="room-defaults-heading">
             <h3 className="wb-title-md" id="room-defaults-heading">新建房间默认配置</h3>
             <RosterFields members={rosterMembers} roster={visibleRoster} disabled={pending} label="默认同台成员" chairLabel="默认总控" change={value => { setRoster(value); setFeedback(undefined) }} />

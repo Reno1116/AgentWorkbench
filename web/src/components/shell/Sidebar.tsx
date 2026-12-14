@@ -2,7 +2,7 @@ import { Archive, ChevronRight, ChevronsDownUp, Folder, FolderPlus, MoreVertical
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import pkg from '../../../package.json'
 import { cn } from '@/lib/cn'
-import { type HistorySummary, type Project, type Room } from '../../types'
+import { type HistorySummary, type Project, type QuotaAccount, type Room } from '../../types'
 import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { EmptyState } from '../ui/empty-state'
@@ -86,8 +86,9 @@ function WorkspaceNode({ project, rooms, showArchived, selection, selected, expa
   </li>
 }
 
-export function Sidebar({ projects, project, selectProject, expanded, toggleProject, collapseAll, newWorkspace, workspaceReady, picking, rooms, selection, choose, newRoom, canCreate, onDelete, onArchive,
+export function Sidebar({ accounts, projects, project, selectProject, expanded, toggleProject, collapseAll, newWorkspace, workspaceReady, picking, rooms, selection, choose, newRoom, canCreate, onDelete, onArchive,
   archiving, error, hasCachedData, loading, retry, close }: {
+  accounts: QuotaAccount[]
   projects: Project[]; project?: Project; selectProject: (project: Project) => void
   expanded: string[]; toggleProject: (id: string) => void; collapseAll: () => void
   newWorkspace: () => void; workspaceReady: boolean; picking: boolean
@@ -149,7 +150,7 @@ export function Sidebar({ projects, project, selectProject, expanded, toggleProj
       <label htmlFor={archivedSwitchId} className="cursor-pointer select-none">显示已归档会话</label>
       <Switch id={archivedSwitchId} checked={showArchived} onCheckedChange={toggleShowArchived} />
     </div>
-    <QuotaFooter />
+    <QuotaFooter initial={accounts} />
     <div className="flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2 wb-caption text-t2">
       <a className="hover:text-t1" href="https://github.com/Reno1116/AgentWorkbench" target="_blank" rel="noreferrer">powered by 神说要有光</a>
       <span className="tabular-nums">v{pkg.version}</span>

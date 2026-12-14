@@ -12,8 +12,8 @@ const api = '/api/control';
 const path = '/providers/glm';
 const modelsPath = `${path}/models`;
 const defaultUrl = 'https://open.bigmodel.cn/api/paas/v4';
-const firstKey = 'glm-fixture-credential-7eQX';
-const nextKey = 'glm-fixture-credential-V8zb';
+const firstKey = 'A0X1-fixture-credential-7eQX';
+const nextKey = 'A0X1-fixture-credential-V8zb';
 const defaultProvider = { id: 'glm', configured: false, baseUrl: defaultUrl, model: '', models: [], modelsFetchedAt: null, modelEfforts: {} };
 const mask = bytes => bytes.map(byte => byte ^ 0x8c);
 const cipher = { encrypt: mask, decrypt: mask };
@@ -250,7 +250,7 @@ test('model list caps and deduplicates ids, throttles requests and keeps manual 
   const choices = Array.from({ length: 205 }, (_, index) => ({ id: `glm-${String(index).padStart(3, '0')}` }));
   const calls = [];
   let respond = () => Response.json({ data: [...choices.toReversed(), choices[0], { id: '' }, { id: 'bad id' },
-    { id: 4 }, { id: firstKey }, { id: firstKey.slice(-4) }, null] });
+    { id: 4 }, { id: firstKey }, { id: firstKey.slice(0, 4) }, { id: firstKey.slice(-4) }, null] });
   const ws = await setup(t, { fetchImpl: (url, init) => { calls.push({ url, init }); return respond(); } });
   const { token } = await ws.wire.bootstrap();
   const pull = () => ws.wire.write(modelsPath, token, {});

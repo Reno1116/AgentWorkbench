@@ -493,7 +493,7 @@ export default function App() {
     setDrawer(panel)
   }
   const closeDrawer = () => drawer === 'rooms' ? setDrawer(null) : changePanel(null)
-  const sidebar = (mobile = false) => <Sidebar projects={projects} project={activeProject} selectProject={selectProject}
+  const sidebar = (mobile = false) => <Sidebar accounts={accounts} projects={projects} project={activeProject} selectProject={selectProject}
     expanded={expandedWorkspaces ?? (activeProject ? [activeProject.id] : [])}
     toggleProject={id => setExpandedWorkspaces(value => {
       const expanded = value ?? (activeProject ? [activeProject.id] : [])
@@ -523,8 +523,8 @@ export default function App() {
     onDecision: (action: (typeof actions)[number], decision: 'accept' | 'reject') =>
       void runRoomControl((target, token) => decideAction(target.id, action.actionId, token, decision)),
   }
-
   return <FileInteractionContext.Provider value={boot ? fileInteractions : null}>
+    {boot && <span hidden data-workbench-ready="true" data-unsaved={Boolean(text || reply || setup || settingsOpen || folder || sendingId || controllingId)} />}
     <GalaxControlContext.Provider value={boot?.token}>
     <AppShell
       inspectorPushed={inspectorPushed}
@@ -539,7 +539,7 @@ export default function App() {
         </Drawer>}
         <DrawerHost panel={inspectorPanel} pushed={wideInspector} onPanelChange={changePanel} close={fileDrawer ? backFromFile : closeDrawer}
           file={fileDrawer && boot ? <FilePanel key={JSON.stringify(fileDrawer)} target={fileDrawer} token={boot.token} back={backFromFile} /> : undefined}
-          members={<MembersPanel members={room ? roomDisplayMembers : allMembers} room={room} tombstones={boot?.tombstones} accounts={accounts} stop={id => void stop(id)} refresh={() => void refresh()} />}
+          members={<MembersPanel members={room ? roomDisplayMembers : allMembers} room={room} tombstones={boot?.tombstones} stop={id => void stop(id)} refresh={() => void refresh()} />}
           changes={todo && boot ? <DiffPanel key={todo.room.id} {...todo} token={boot.token} recentChanges={recentChanges} error={feedback} />
             : <EmptyState variant="no-room-selected" />} />
       </>}>

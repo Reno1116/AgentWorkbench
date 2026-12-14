@@ -146,6 +146,58 @@ test('full read-only dispatch can read project files when runtime data is rooted
   assert.deepEqual(replies, ['allow', 'R1']);
 });
 
+for (const tier of ['auto', 'full']) {
+  test(`${tier} gates main workspace patch and verification when another room shares the project`, async t => {
+    const results = {};
+    const ctx = await setup(t, async function* (req) {
+      assert.notEqual(req.project, ctx.project);
+      const change = path => ({ method: 'item/fileChange/requestApproval', targets: [path] });
+      const patch = join(req.project, 'roles.patch');
+      await writeFile(join(req.project, 'note.txt'), 'merged');
+      await writeFile(patch, await git(req.project, 'diff', '--', 'note.txt') + '\n');
+      await writeFile(join(req.project, 'note.txt'), 'original');
+      const diff = await readFile(patch, 'utf8');
+      for (const [file, expected] of [['data/control/projects.json', 'R1'], ['.env', 'R2']]) {
+        await writeFile(patch, diff.replaceAll('note.txt', file));
+        const denied = await req.onPermissionRequest({ method: 'item/commandExecution/requestApproval',
+          cwd: ctx.project, command: 'git apply "' + patch.replaceAll('\\', '/') + '"' });
+        assert.equal(denied.rule, tier === 'auto' ? 'R1' : expected);
+      }
+      await writeFile(patch, diff);
+      const operand = '"' + patch.replaceAll('\\', '/') + '"';
+      const command = command => ({ method: 'item/commandExecution/requestApproval', cwd: ctx.project, command });
+      for (const [key, request] of Object.entries({
+        edit: change(join(ctx.project, 'note.txt')),
+        preflight: command('git apply --check ' + operand),
+        apply: command('git apply ' + operand),
+        verify: command('npm run check'),
+        git: change(join(ctx.project, '.git', 'config')),
+        secret: change(join(ctx.project, '.env')),
+        runtime: change(join(ctx.control, 'projects.json')),
+      })) {
+        const result = await req.onPermissionRequest(request);
+        results[key] = result.rule ?? result.decision;
+        if (result.decision === 'allow' && key === 'preflight') await git(ctx.project, 'apply', '--check', patch);
+        if (result.decision === 'allow' && key === 'apply') await git(ctx.project, 'apply', patch);
+      }
+      yield { type: 'message', text: 'Fixture' };
+    }, { gitRepo: true, nestedDataRoot: true, roomOptions: {
+      allowMemberWrite: true, approvalTier: tier, autoReview: false,
+    } });
+    await ctx.wire.create(ctx.token, { title: 'Same project, different room' });
+    assert.equal((await ctx.post('/messages', { text: '@codex-me', mode: 'write' })).status, 202);
+    assert.equal((await ctx.terminal('codex-me')).data.status, 'idle');
+    assert.equal(await readFile(join(ctx.project, 'note.txt'), 'utf8'), tier === 'full' ? 'merged' : 'original');
+    const main = tier === 'full' ? 'allow' : 'R1';
+    assert.deepEqual(results, {
+      edit: main, preflight: main, apply: main, verify: main, git: 'R1', secret: 'R2', runtime: 'R1',
+    });
+    assert.deepEqual(await (await ctx.get('/approvals')).json(), { approvals: [] });
+    const { messages } = await (await ctx.get('')).json();
+    assert.doesNotMatch(JSON.stringify(messages), /\.env|\.git[\\/]config/);
+  });
+}
+
 test('full explicit writes use separate worktrees and keep cross-room R7 isolation', { timeout: 10_000 }, async t => {
   let now = Date.now();
   const paths = new Map();
@@ -183,13 +235,22 @@ test('full explicit writes use separate worktrees and keep cross-room R7 isolati
         if (other === memberId) continue;
         const file_path = join(path, 'note.txt');
         assert.equal((await permit({ ...readTool, input: { file_path } })).decision, 'allow');
-        assert.equal((await permit({ ...writeTool, input: { file_path } })).decision, 'deny');
+        assert.equal((await permit({ ...writeTool, input: { file_path } })).rule, 'R7');
       }
       if (memberId === 'gemini') {
         const foreign = await foreignReady.promise;
         const readCommand = file => ({ toolName: 'Bash', input: { command: `cat "${file.replaceAll('\\', '/')}"` } });
         assert.equal((await permit(readCommand(join(paths.get('codex-me'), 'note.txt')))).decision, 'allow');
+        const oldFile = join(paths.get('codex-me'), 'note.txt').replaceAll('\\', '/');
+        const mixed = await permit({
+          method: 'item/commandExecution/requestApproval', cwd: project,
+          command: `cat "${oldFile}"; git apply roles.patch`,
+        });
+        assert.equal(mixed.rule, 'R7');
+        assert.equal((await permit({ method: 'item/commandExecution/requestApproval',
+          cwd: paths.get('codex-me'), command: 'git apply roles.patch' })).rule, 'R7');
         assert.equal((await permit(readCommand(join(foreign.project, 'note.txt')))).rule, 'R7');
+        assert.equal((await permit({ ...writeTool, input: { file_path: join(foreign.project, 'note.txt') } })).rule, 'R7');
         for (const file_path of [join(foreign.project, 'note.txt'), join(ctx.control, 'rooms', foreign.roomId)]) {
           assert.equal((await permit({ ...readTool, input: { file_path } })).rule, 'R7');
         }
@@ -221,6 +282,13 @@ test('full explicit writes use separate worktrees and keep cross-room R7 isolati
     const chair = await ctx.terminal('gemini');
     assert.equal(chair.data.status, 'idle', JSON.stringify(chair.data));
     assert.equal(new Set(paths.values()).size, 4);
+    const { messages } = await (await ctx.get('')).json();
+    const denials = messages.filter(m => m.kind === 'status' && m.text.includes('R7')).map(m => m.text);
+    assert.ok(denials.some(text => /同房|同一房间|本房间/.test(text) && text.includes('note.txt')
+      && /不可审批|无法.*审批|不能.*审批|不支持.*审批|不可.*授权/.test(text)), JSON.stringify(denials));
+    assert.ok(denials.some(text => text.includes('其他房间')));
+    assert.ok(denials.some(text => text.includes('commandExecution') && /拆分|分开|分两/.test(text)
+      && /读/.test(text) && /写/.test(text)), JSON.stringify(denials));
     for (const [memberId, path] of paths) assert.equal(await readFile(join(path, 'note.txt'), 'utf8'), memberId);
     assert.equal(await readFile(join(ctx.project, 'note.txt'), 'utf8'), 'original');
     assert.deepEqual(await (await ctx.get('/approvals')).json(), { approvals: [] });
