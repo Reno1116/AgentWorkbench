@@ -166,9 +166,9 @@ test('compatible providers select the native write protocol with the configured 
   if (process.platform === 'win32') await writeFile(join(tmp.directory, 'claude.cmd'), '@exit /b 1');
   const fallback = createRegistry(store, new Map(), {
     fetchImpl: async (url, options) => {
-      assert.equal(String(url), 'https://fixture.invalid/api/chat/completions');
+      assert.equal(String(url), 'https://fixture.invalid/api/v1/messages');
       assert.equal(JSON.parse(options.body).model, 'synthetic-model');
-      return Response.json({ choices: [{ message: { content: 'Read-only API fallback' } }] });
+      return Response.json({ content: [{ type: 'text', text: 'Read-only API fallback' }] });
     },
   });
   const readOnly = (await fallback.members({ status: 'ok', channels: {} })).get('fixture-anthropic').adapter;
