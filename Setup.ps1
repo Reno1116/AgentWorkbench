@@ -105,6 +105,8 @@ $npmPath = Find-Cmd 'npm.cmd' @(
     (Join-Path (Split-Path -Parent $(if ($nodePath) { $nodePath } else { 'C:\Program Files\nodejs\node.exe' })) 'npm.cmd')
 )
 
+& (Join-Path $root 'integrations\Setup-Desktop.ps1')
+
 # 3. @yanauto/broco
 $brocoPath = Find-Cmd 'broco.cmd' @((Join-Path $env:APPDATA 'npm\broco.cmd'), (Join-Path $env:APPDATA 'npm\broco'))
 if (-not $brocoPath -and $npmPath) {
