@@ -372,6 +372,19 @@ for (const approvalTier of ['auto', 'full']) {
   }
 }
 
+test('完整权限下口语确认和带疑问的转派保留写权限，最终汇报只读', async t => {
+  const calls = [];
+  const ctx = await setup(t, async function* (req) {
+    calls.push([req.memberId, req.permissionMode]);
+    yield { type: 'message', text: calls.length === 1 ? '@codex-me 看看能否按定稿开工？' : '完成' };
+  }, { roomOptions: { allowMemberWrite: true, discussion: false, approvalTier: 'full',
+    onlyChairReads: true, autoStart: true, autoReview: false,
+    roster: { 'codex-me': { tier: 2 } } } });
+  assert.equal((await ctx.post('/messages', { text: '按这套开工' })).status, 202);
+  await ctx.stream.until(frame => frame.event === 'relay' && frame.data.status === 'idle');
+  assert.deepEqual(calls, [['claude-gala', 'write'], ['codex-me', 'write'], ['claude-gala', 'read_only']]);
+});
+
 test('full room core report stays read-only with no worktree after writable dispatch', async t => {
   const calls = [];
   const ctx = await setup(t, async function* (req) {
