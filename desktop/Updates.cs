@@ -185,7 +185,8 @@ sealed partial class Workbench
                 return true;
             }
             string? approved = command.StartsWith("--migrate=") ? command[10..] : null;
-            if (approved != null) command = "--update";
+            string? revision = command.StartsWith("--update-open=") ? command[14..] : null;
+            if (approved != null || revision != null) command = "--update";
             State("正在处理", Color.Goldenrod);
             if (command != "--background") ShowDetails();
             Log(command switch { "--restart" => "仅重启服务", "--update" => "准备新版本", "--exit" => "准备退出", _ => "正在打开工作台" });
@@ -219,7 +220,12 @@ sealed partial class Workbench
             recent.Text = $"{DateTime.Now:HH:mm} · " + (command == "--update" ? "更新成功" : command == "--restart" ? "重启成功" : "已打开");
             Log(recent.Text);
             State(service.Label, Color.SeaGreen);
-            if (command == "--open" || approved != null) { details.Hide(); FocusWindow(); }
+            if (command == "--update")
+            {
+                Text = revision == null ? "AgentWorkbench" : $"AgentWorkbench · main {revision}";
+                if (revision != null) Log($"已启用 main {revision}");
+            }
+            if (command == "--open" || approved != null || revision != null) { details.Hide(); FocusWindow(); }
             else if (command == "--background") Hide();
             else if (Opacity == 0) Hide();
             else tray.ShowBalloonTip(3000, recent.Text, service.Label, ToolTipIcon.Info);
