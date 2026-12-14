@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import { TooltipProvider } from '../ui/tooltip'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 
 const widthKey = 'wb.sidebar.width'
 const defaultWidth = 240
@@ -56,6 +56,30 @@ export function AppShell({ toolbar, sidebar, overlays, children, inspectorPushed
     saveWidth(active.width)
   }
 
+  function resetWidth() {
+    if (drag.current) return
+    setSidebarWidth(defaultWidth)
+    saveWidth(defaultWidth)
+  }
+
+  function resizeWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    let width: number
+    switch (event.key) {
+      case 'ArrowLeft': width = clampWidth(sidebarWidth - 10); break
+      case 'ArrowRight': width = clampWidth(sidebarWidth + 10); break
+      case 'Home': width = 220; break
+      case 'End': width = 460; break
+      case 'Enter': width = defaultWidth; break
+      default: return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    if (drag.current) return
+    setSidebarWidth(width)
+    saveWidth(width)
+  }
+
   return <TooltipProvider delayDuration={400}>
     <div className="grid h-dvh min-w-0 grid-rows-[44px_minmax(0,1fr)] overflow-hidden bg-win text-t1">
       {toolbar}
@@ -65,11 +89,20 @@ export function AppShell({ toolbar, sidebar, overlays, children, inspectorPushed
           : 'min-[1100px]:grid-cols-[var(--sidebar-w,240px)_minmax(0,1fr)]'}`}>
         <aside aria-label="会话列表" className="relative hidden min-h-0 min-w-0 border-r border-line bg-sidebar min-[1100px]:block">
           {sidebar}
-          {hasSidebar && <div className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize touch-none hover:bg-accent/40"
-            title="拖动调整侧栏宽度，双击复位"
-            onPointerDown={startResize} onPointerMove={resize} onPointerUp={stopResize}
-            onPointerCancel={stopResize} onLostPointerCapture={stopResize}
-            onDoubleClick={() => { setSidebarWidth(defaultWidth); saveWidth(defaultWidth) }} />}
+          {hasSidebar && <Tooltip>
+            <TooltipTrigger asChild>
+              <div className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize touch-none hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                role="separator" tabIndex={0} aria-label="调整会话侧栏宽度" aria-orientation="vertical"
+                aria-valuemin={220} aria-valuemax={460} aria-valuenow={sidebarWidth} aria-valuetext={`${sidebarWidth} 像素`}
+                onKeyDown={resizeWithKeyboard}
+                onPointerDown={startResize} onPointerMove={resize} onPointerUp={stopResize}
+                onPointerCancel={stopResize} onLostPointerCapture={stopResize}
+                onDoubleClick={resetWidth} />
+            </TooltipTrigger>
+            <TooltipContent side="right" className="pointer-events-none">
+              {sidebarWidth} 像素 · 拖动或 ← → 调宽 · 双击或回车复位
+            </TooltipContent>
+          </Tooltip>}
         </aside>
         <main className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-canvas">{children}</main>
         {overlays}
