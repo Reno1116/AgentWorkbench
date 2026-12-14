@@ -50,7 +50,7 @@ sealed partial class Workbench
         finally { await probe.Stop(false); }
     }
 
-    async Task StopWhenIdle(bool legacy)
+    async Task StopWhenIdle(bool legacy, Func<Task>? beforeStop = null)
     {
         bool waiting = false;
         try
@@ -63,6 +63,7 @@ sealed partial class Workbench
                 {
                     web.Enabled = false;
                     await CheckDraft();
+                    if (beforeStop != null) await beforeStop();
                     if (await service.Stop(legacy)) return;
                     web.Enabled = true;
                 }
@@ -88,7 +89,7 @@ sealed partial class Workbench
         if (await service.Command("activate") != "active") throw new IOException("未能启用服务");
     }
 
-    async Task Switch(string id, Versions? versions, bool simulateFailure = false, string? approvedLegacy = null)
+    async Task Switch(string id, Versions? versions, bool simulateFailure = false, string? approvedLegacy = null, Func<Task>? beforeStop = null)
     {
         var old = service.Legacy ? null : service.BuildId ?? versions?.Current;
         if (service.Legacy)
@@ -98,7 +99,7 @@ sealed partial class Workbench
                 throw new IOException("原服务身份已有变化，已停止迁移");
             if (approvedLegacy == null && !ConfirmLegacy(false)) throw new OperationCanceledException("已取消迁移");
         }
-        await StopWhenIdle(service.Legacy);
+        await StopWhenIdle(service.Legacy, beforeStop);
         try
         {
             await Activate(id, simulateFailure);
@@ -147,6 +148,15 @@ sealed partial class Workbench
 
     async Task Verify()
     {
+        running = false;
+        try
+        {
+            await CheckUpdates(false);
+            if (snapshot.CanApply || updateDot || applyItem.Enabled || snapshot.State != "failed")
+                throw new IOException("未接管服务不应允许更新");
+            Log("未接管服务更新拦截通过");
+        }
+        finally { running = true; }
         await Open();
         var first = service.Read<Versions>("versions")!;
         int pid = service.Listener();
@@ -217,6 +227,7 @@ sealed partial class Workbench
                 await Switch(id, versions, approvedLegacy: approved);
             }
             offline = false;
+            _ = ScheduleCheck();
             recent.Text = $"{DateTime.Now:HH:mm} · " + (command == "--update" ? "更新成功" : command == "--restart" ? "重启成功" : "已打开");
             Log(recent.Text);
             State(service.Label, Color.SeaGreen);
