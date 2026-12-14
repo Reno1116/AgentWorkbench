@@ -259,7 +259,7 @@ test('local process fixtures use prompt files, return native IDs and resume thei
     'claude-me': { model: 'sonnet' }, 'claude-gala': { effort: 'max' },
   } }, { method: 'PATCH' });
   assert.equal(response.status, 200);
-  const room = await wire.create(token, { memberIds: factories.map(([id]) => id) });
+  const room = await wire.create(token, { allowMemberWrite: false, memberIds: factories.map(([id]) => id) });
   const path = `/rooms/${room.id}`;
   stream = await readStream(wire.base, `/api/control${path}/events`);
   for (const [id] of factories) {
