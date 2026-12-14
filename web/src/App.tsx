@@ -439,7 +439,8 @@ export default function App() {
         await patchCurrentRoom(room, boot.token, { autoStart: room.autoStart ?? false })
       }
       const receipt = await sendRoomMessage(room.id, boot.token, { text: sent, replyTo: reply?.id, ...options })
-      if (options?.attachments?.length && receipt.route === 'interject' && (receipt.outcome === 'rejected' || receipt.outcome === 'uncertain')) {
+      if (receipt.route === 'interject' && (receipt.outcome === 'rejected' ||
+        (options?.attachments?.length && receipt.outcome === 'uncertain'))) {
         setMessageError({ roomId: room.id, text: receipt.message })
         return false
       }
