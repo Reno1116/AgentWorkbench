@@ -71,6 +71,7 @@
 ### 2. 一键环境体检与安装（新同事首次使用）
 双击 **安装环境.cmd**（或运行 `powershell -NoProfile -ExecutionPolicy Bypass -File Setup.ps1`）：
 - 自动检测并尝试安装 **Node.js ≥ 24**、**Git**、**`@yanauto/broco`** 及 **Claude/Codex CLI**。
+- 检查 x64 Windows 桌面版所需的 **.NET SDK 10 或更高版本、.NET 10 桌面运行时、WebView2 运行时**。缺失时通过 WinGet 尝试安装并复查。未通过时按体检报告中的包名手动安装。`-CheckOnly` 或 `-SkipWinget` 均跳过这些安装。
 - 自动将通用只读/公司包装器模板（`integrations/wrappers/claude-gala.ps1`、`codex-gala.ps1`）安装到 `~/.local/bin/`（不覆盖已有文件）。
 - 提示输入一次您的 **Gala AI Key**（掩码输入，不回显）：自动合并配置 `~/.claude/settings.json` 与 `~/.codex/config.toml`（保留原有设置），让 `claude-gala` 与 `codex-gala` 直接连上公司内网网关；也可回车跳过。
 - 若未检测到可用本地 CLI，自动将首次默认房间成员设为纯 API 成员（`deepseek` / `glm` / `gala`），避免首次打开满屏离线。
@@ -85,11 +86,11 @@
 
 ### 3. 快速启动
 
-Windows 桌面版首次执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\Start.ps1 -InstallOnly`，需要 x64 Windows、支持 .NET 10 的 SDK、.NET 10 桌面运行时、WebView2 运行时以及 Node.js 24 和 npm。首次安装和构建需能还原 NuGet 与 npm 依赖。之后双击桌面的 **AgentWorkbench**。原 CMD 也会转交桌面程序。
+Windows 首次使用或从网页版切换时，先双击 **安装环境.cmd**，确认桌面依赖通过，再双击 **打开协作对话.cmd**。首次启动会构建桌面程序并创建 **AgentWorkbench** 桌面快捷方式，需要能还原 NuGet 与 npm 依赖。右键任务栏右下角的托盘图标即可打开管理菜单，图标可能在 **∧** 中。仅运行 `node server.mjs` 不会出现托盘图标。
 
 关闭窗口仅收起到托盘，双击托盘恢复。更新源码后右键选择“重新构建并重启”。“仅重启服务”沿用当前构建。需要结束服务时选择“彻底退出”。首次接管旧脚本服务需先保存草稿并确认任务已结束。
 
-桌面程序使用独立版本目录，更新不会覆盖仓库内的静态页面。服务详情和日志可从托盘查看。更新桌面程序本身前先彻底退出，再执行安装命令。详见[桌面运行说明](design/DESKTOP-LAUNCHER.md)。
+桌面程序使用独立版本目录，更新不会覆盖仓库内的静态页面。服务详情和日志可从托盘查看。更新桌面程序本身前先彻底退出，再执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\Start.ps1 -InstallOnly`。详见[桌面运行说明](design/DESKTOP-LAUNCHER.md)。
 
 需要单独调试网页服务时，先彻底退出桌面程序，然后执行
 
