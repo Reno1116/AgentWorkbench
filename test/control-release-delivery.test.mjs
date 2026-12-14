@@ -169,3 +169,76 @@ test('部分成功保留 PR 链接，不回显底层报错，不将排队视为�
   const queued = await fixture({ override: (key, args) => args.includes('--jq') ? 'OPEN' : undefined });
   assert.match(queued.text, /尚未确认合并完成/);
 });
+
+function blocked({ modify = () => {}, stderr = 'the base branch policy prohibits the merge', ...options } = {}) {
+  return fixture({ ...options, override(key, args, actions) {
+    if (key === 'merge' && !args.includes('--admin')) throw Object.assign(new Error('private'), { stderr });
+    if (args[0] !== 'api') return;
+    const pullRequest = { ...pr, baseRefOid: baseSha, viewerCanMergeAsAdmin: true,
+      mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE', reviewDecision: 'REVIEW_REQUIRED',
+      commits: { nodes: [{ commit: { oid: sha, statusCheckRollup: null } }] } };
+    const repository = { viewerPermission: 'ADMIN', ref: { branchProtectionRule: null }, pullRequest };
+    const viewer = { login: 'operator' };
+    const rule = { type: 'pull_request', ruleset_source_type: 'Repository', ruleset_id: 7,
+      parameters: { required_approving_review_count: 1, required_review_thread_resolution: false,
+        require_code_owner_review: false, allowed_merge_methods: ['merge'] } };
+    const rules = [{ type: 'creation' }, { type: 'deletion' }, { type: 'non_fast_forward' }, rule];
+    const set = { id: 7, target: 'branch', enforcement: 'active',
+      bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' }] };
+    modify({ repository, viewer, pullRequest, rules, set }, actions.at(-1).action === 'merge_admin');
+    if (args.includes('graphql') && args.includes('number=42')) return JSON.stringify({ data: { repository, viewer } });
+    if (args.includes('repos/example/fixture/rules/branches/main')) return JSON.stringify(rules);
+    if (args.includes('repos/example/fixture/rulesets/7')) return JSON.stringify(set);
+    throw new Error('unexpected api request');
+  } });
+}
+
+test('新建及已有 PR 均先普通合并，审批受阻后单独授权并锁定同一提交', async () => {
+  for (const existing of [false, true]) {
+    const { text, actions, writes } = await blocked({ existing });
+    assert.deepEqual(actions.slice(-2).map(a => a.action), ['merge', 'merge_admin']);
+    assert.match(actions.at(-1).command, /operator.*规则集 7.*需 1 人批准/);
+    assert.ok(actions.at(-1).command.includes(link) && actions.at(-1).command.includes(sha));
+    assert.deepEqual(writes.slice(-2).map(w => w.args.includes('--admin')), [false, true]);
+    assert.deepEqual(writes.at(-1).args, [...writes.at(-2).args, '--admin']);
+    assert.match(text, /REVIEW_REQUIRED[\s\S]*已合并到 main/);
+  }
+});
+
+test('仅缺审核且管理员绕过权限明确才可提示，网络失败不重试', async () => {
+  for (const modify of [
+    x => { x.repository.viewerPermission = 'WRITE'; },
+    x => { x.pullRequest.viewerCanMergeAsAdmin = false; },
+    x => { x.set.bypass_actors = []; },
+    x => { x.set.bypass_actors[0].actor_id = 4; },
+    x => { x.set.enforcement = 'disabled'; },
+    x => { x.rules.push({ type: 'required_status_checks' }); },
+    x => { x.repository.ref.branchProtectionRule = { id: 'classic' }; },
+    x => { x.pullRequest.commits.nodes[0].commit.statusCheckRollup = { state: 'FAILURE' }; },
+  ]) {
+    const result = await blocked({ modify, existing: true });
+    assert.match(result.text, /审核批准尚未满足/);
+    assert.equal(result.actions.length, 1);
+    assert.equal(result.writes.length, 1);
+  }
+  const failed = await blocked({ existing: true, stderr: 'HTTP 504 private' });
+  assert.equal(failed.actions.length, 1);
+  assert.doesNotMatch(failed.text, /private/);
+  assert.ok(!failed.commands.some(c => c.args[0] === 'api'));
+});
+
+test('拒绝、取消或二次确认后目标、账号、规则改变都不得执行管理员合并', async () => {
+  for (const options of [
+    { deny: 'merge_admin' }, { abort: 'merge_admin' },
+    ...[x => { x.viewer.login = 'other'; }, x => { x.pullRequest.headRefOid = baseSha; },
+      x => { x.pullRequest.baseRefOid = sha; }, x => { x.set.bypass_actors = []; },
+      x => { x.pullRequest.reviewDecision = 'CHANGES_REQUESTED'; },
+      x => { x.pullRequest.viewerCanMergeAsAdmin = false; },
+    ].map(change => ({ modify: (x, confirmed) => { if (confirmed) change(x); } })),
+  ]) {
+    const result = await blocked({ existing: true, ...options });
+    assert.equal(result.actions.at(-1).action, 'merge_admin');
+    assert.equal(result.writes.length, 1);
+    assert.doesNotMatch(result.text, /已合并到 main/);
+  }
+});

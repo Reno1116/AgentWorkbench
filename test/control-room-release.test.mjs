@@ -97,3 +97,20 @@ test('拒绝或超时会停止流程，过期审批不得重放', async t => {
   assert.equal(record.decision, 'expired');
   assert.throws(() => expired.replayApproval(expired.room.id, record.id), /重新发送/);
 });
+
+test('管理员合并必须另行单次确认，不能跳步或复用普通合并审批', async t => {
+  const { invoke, decide, approvalBus } = await fixture(t);
+  for (const action of ['push', 'create', 'merge', 'merge_admin']) {
+    if (action !== 'merge_admin') assert.equal(await invoke('merge_admin'), false);
+    const pending = invoke(action);
+    const [record] = approvalBus.list({ decision: 'pending' });
+    if (action === 'merge_admin') {
+      assert.equal(record.tool.name, '使用管理员权限合并');
+      assert.equal(record.scope, 'once');
+      assert.throws(() => decide(record, 'allow_session'), /单次确认/);
+    }
+    decide(record, 'allow');
+    assert.equal(await pending, true);
+  }
+  assert.equal(await invoke('merge_admin'), false);
+});
