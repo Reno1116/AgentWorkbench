@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -52,6 +52,19 @@ test('房间跨轮发布仅提交已合入的内容，拒绝推送后保留主�
     }
     assert.fail(JSON.stringify(store.state(room.id).events.slice(-5)));
   }
+  await service.send(room.id, { text: '@codex-me 创建 PR 并合并', mode: 'chat' }, members);
+  await waitFor(() => !service.isBusy());
+  const { messages, events } = store.state(room.id);
+  const replies = messages.filter(m => m.role === 'system' && m.kind === 'status' && m.text.includes('发布失败'));
+  assert.equal(replies.length, 1);
+  assert.match(replies[0].text, /没有已合入.*查看改动/);
+  assert.equal(replies[0].replyTo, 'm_' + events.find(e => e.role === 'user').seq);
+  assert.ok(events.some(e => e.type === 'error' && e.code === 'RELEASE_CONFLICT'));
+  assert.ok(events.some(e => e.type === 'status' && e.status === 'error' && e.code === 'RELEASE_CONFLICT'));
+  assert.deepEqual(await readdir(join(worktreeRoot, 'agent-dialogue')), []);
+  assert.equal(service.listApprovals(room.id).length, 0);
+  assert.equal(calls, 0);
+  now += 2500;
   await service.send(room.id, { text: '@codex-me 修改角色', mode: 'chat' }, members);
   await waitFor(() => !service.isBusy());
   const [change] = store.roomChanges(room.id);
@@ -90,5 +103,15 @@ test('房间跨轮发布仅提交已合入的内容，拒绝推送后保留主�
   assert.equal(service.listApprovals(room.id).length, 0);
   assert.ok(store.state(room.id).messages.some(m => m.text?.includes(link) && m.text.includes('未重复推送')));
   assert.equal(await git('for-each-ref', '--format=%(refname:short)', 'refs/heads/room/'), branch);
+  assert.equal(calls, 1);
+  await rename(worktreeRoot, worktreeRoot + '-saved');
+  await writeFile(worktreeRoot, 'block worktree creation');
+  now += 2500;
+  await service.send(room.id, { text: '@codex-me 创建 PR 并合并' }, members);
+  await waitFor(() => !service.isBusy());
+  const last = store.state(room.id).messages.at(-1);
+  assert.equal(last.role, 'system');
+  assert.match(last.text, /发布失败/);
+  assert.ok(!last.text.includes(worktreeRoot));
   assert.equal(calls, 1);
 });

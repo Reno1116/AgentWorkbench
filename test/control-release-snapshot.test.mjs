@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createChanges } from '../lib/control/changes.mjs';
 import { createProjectLocks } from '../lib/control/locks.mjs';
-import { prepareRelease } from '../lib/control/release-snapshot.mjs';
+import { prepareRelease, releaseKey } from '../lib/control/release-snapshot.mjs';
 import { createControlStore } from '../lib/control/store.mjs';
 import { temporaryData } from '../tools/control-smoke.mjs';
 
@@ -77,4 +77,47 @@ test('缺失验收、补丁篡改、清单错配或主目录后续编辑都不�
   await writeFile(join(projectRoot, 'score.txt'), 'not reviewed\n');
   await assert.rejects(prepareRelease({ store, worktree: await prepare() }), /合入后文件已变动/);
   assert.equal(await git('branch', '--list', 'room/*'), '');
+});
+
+test('主线仅增无关提交时沿用旧验收，忽略当前待审文件，重复发布识别同一组记录', async t => {
+  const { store, git, record, prepare, projectRoot } = await fixture(t);
+  await writeFile(join(projectRoot, 'other.txt'), 'main update');
+  await git('add', 'other.txt');
+  await git('commit', '-m', 'unrelated');
+  const worktree = await prepare();
+  const before = await git('status', '--porcelain');
+  const key = releaseKey(store, worktree);
+  store.saveChange({ ...record, baseSha: worktree.baseSha, changeId: 'c_abc1', status: 'awaiting',
+    files: [{ path: 'roles.patch' }] });
+  const result = await prepareRelease({ store, worktree });
+  assert.equal(await git('rev-parse', result.sha + '^'), worktree.baseSha);
+  assert.deepEqual(result.files, ['old.txt', 'score.txt', '新 文件.bin']);
+  assert.equal(await git('status', '--porcelain'), before);
+  assert.equal(releaseKey(store, worktree), key);
+  store.saveChange({ ...record, status: 'reverted' });
+  assert.notEqual(releaseKey(store, worktree), key);
+});
+
+test('主线已改验收路径或本地文件再编辑时拒绝沿用旧验收', async t => {
+  const { store, git, prepare, projectRoot } = await fixture(t);
+  await git('commit', '--allow-empty', '-m', 'advance');
+  await writeFile(join(projectRoot, 'score.txt'), 'different\n');
+  await assert.rejects(prepareRelease({ store, worktree: await prepare() }), /合入后文件已变动/);
+  await git('add', 'score.txt');
+  await git('commit', '-m', 'collision');
+  await writeFile(join(projectRoot, 'score.txt'), '1\r\n');
+  await assert.rejects(prepareRelease({ store, worktree: await prepare() }), /主线.*重新验收/);
+  assert.equal(await git('branch', '--list', 'room/*'), '');
+});
+
+test('拒绝不同历史分支及多个历史基线，当前验收优先', async t => {
+  const { store, git, record, prepare } = await fixture(t);
+  const fork = await git('commit-tree', 'HEAD^{tree}', '-m', 'unrelated history');
+  const worktree = await prepare();
+  store.saveChange({ ...record, baseSha: fork });
+  await assert.rejects(prepareRelease({ store, worktree }), /主线.*重新验收/);
+  store.saveChange({ ...record, changeId: 'c_abc2', baseSha: 'a'.repeat(40) });
+  await assert.rejects(prepareRelease({ store, worktree }), /多个历史验收版本/);
+  store.saveChange(record);
+  assert.equal((await prepareRelease({ store, worktree })).files.length, 3);
 });
