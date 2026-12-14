@@ -22,6 +22,7 @@ import { Drawer } from './components/ui/drawer'
 import { EmptyState } from './components/ui/empty-state'
 import { formatDate } from './lib/format'
 import { normalizeSnippet } from './lib/message-menu'
+import { forwardDraft } from './lib/forward-draft'
 import { type ChangeRecord, type FileTarget, type GalaxSendOptions, type GalaxUpgrade, type HistoryRecord, type HistorySummary, type Member, type Project, type Room, type RoomFormFields, type SettingsFields } from './types'
 
 type Route = { kind: 'rooms' | 'history'; id?: string }
@@ -468,7 +469,7 @@ export default function App() {
 
   function quote(message: Quote, memberId?: string, snippet?: string) {
     setReply({ id: message.id, text: snippet === undefined ? message.text : normalizeSnippet(snippet) })
-    if (memberId) setText(`@${memberId} `)
+    if (memberId) setText(draft => forwardDraft(draft, memberId, room?.schema))
     setFocusSignal(value => value + 1)
   }
 
