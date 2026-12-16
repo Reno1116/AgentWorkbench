@@ -133,3 +133,71 @@ test('Gala read mode limits available tools and streams deltas without duplicati
   assert.equal(events.filter(e => e.kind === 'text').map(e => e.text).join(''), events.at(-1).text);
   assert.doesNotMatch(JSON.stringify(events), /private|fake-unit/);
 });
+
+test('SSH gate reports only stage-specific diagnostics on malformed streams', async () => {
+  const start = "send({seq:1,type:'tool_use_start',tool_use_id:'a'});";
+  const result = "send({seq:1,type:'result',result:'private'});";
+  for (const [script, stage, details = {}] of [
+    ["console.log('claude-gate: mode 只能是 read 或省略');", 'handshake'],
+    ["console.log('private');", 'parse'],
+    ["send({seq:1,type:'text_delta',text:{value:'private'}});", 'read'],
+    ["send({seq:2,type:'private'});", 'seq', { expectedSeq:1, actualSeq:2 }],
+    ["send({seq:'private',type:'queued'});", 'seq', { expectedSeq:1 }],
+    ["send(null);", 'seq', { expectedSeq:1 }],
+    ["send({seq:1,type:'tool_use_start'});", 'tool', { toolIdState:'missing' }],
+    [start + start.replace('seq:1','seq:2'), 'tool', { toolIdState:'dup' }],
+    ["send({seq:1,type:'tool_use_input',tool_use_id:'private',input:{path:'private'}});",
+      'tool', { toolIdState:'unpaired' }],
+    ["send({seq:1,type:'tool_result',tool_use_id:'private',result:'private'});",
+      'tool', { toolIdState:'unpaired' }],
+    ["send({seq:1,type:'queued'});", 'eof', { exitCode:0 }],
+    ["send({seq:1,type:'error',message:'private'});", 'terminal', { terminalType:'error' }],
+    ["send({seq:1,type:'result',is_error:true,result:'private'});", 'terminal', { terminalType:'result' }],
+    ["send({seq:1,type:'result',ok:false,result:'private'});", 'terminal', { terminalType:'result' }],
+    ["send({seq:1,type:'result',result:{value:'private'}});", 'terminal', { terminalType:'result' }],
+    [result + result, 'terminal', { terminalType:'result' }],
+    [result + 'process.exitCode=1;', 'terminal', { terminalType:'result', exitCode:1 }],
+  ]) {
+    const events = await run(fakeGate(script));
+    assert.doesNotMatch(JSON.stringify(events), /private/);
+    const { type, code, message, exitCode, ...diag } = events.at(-1);
+    assert.equal(type, 'error');
+    assert.equal(code, 'ADAPTER_ERROR');
+    assert.equal(typeof message, 'string');
+    if (exitCode !== undefined) assert.equal(typeof exitCode, 'number');
+    if ('exitCode' in details) diag.exitCode = exitCode;
+    assert.deepEqual(diag, { stage, ...details });
+  }
+});
+
+test('SSH gate reports spawn failure without exposing the command', async () => {
+  const adapter = claudeMe({ gateFixture: () => ({ command: process.execPath + '.private-missing', args: [] }) });
+  const events = await run(adapter);
+  assert.equal(events[0].stage, 'spawn');
+  assert.equal(events[0].code, 'ADAPTER_OFFLINE');
+  assert.doesNotMatch(JSON.stringify(events), /private/);
+});
+
+test('SSH gate keeps stderr private and prioritizes known winhands messages over exit codes', async () => {
+  for (const [marker, message] of [
+    ['', '个人 Claude 连接中断'],
+    ['[WINHANDS_ERR:WINHANDS_UNREACHABLE]', '远端 winhands 回连 Windows 失败，请检查反向隧道与本机服务状态'],
+  ]) {
+    const events = await run(fakeGate(`console.error('sk-secret-token-12345 ${marker}'); process.exitCode=5;`));
+    assert.doesNotMatch(JSON.stringify(events), /sk-secret-token-12345/);
+    assert.deepEqual(events, [{ type:'error', code:'ADAPTER_ERROR', message, stage:'eof', exitCode:5 }]);
+  }
+});
+
+test('SSH gate accepts a single tool input line larger than 64 KiB', async () => {
+  const events = await run(fakeGate(`
+    send({seq:1,type:'tool_use_start',tool_use_id:'a'});
+    send({seq:2,type:'tool_use_input',tool_use_id:'a',input:{content:'private'.repeat(10000),path:'file.txt'}});
+    send({seq:3,type:'tool_result',tool_use_id:'a',result:'private'});
+    send({seq:4,type:'result',result:'完成'});
+  `));
+  assert.deepEqual(events.map(e => e.kind ?? e.type), ['tool','tool','toolEnd','message']);
+  assert.equal(events[1].detail, 'file.txt');
+  assert.equal(events.at(-1).text, '完成');
+  assert.doesNotMatch(JSON.stringify(events), /private/);
+});
