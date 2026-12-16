@@ -2,6 +2,8 @@ import { useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
+import { Field } from '../components/ui/field'
+import { normalizeColorInput } from './appearance-color'
 import { COLOR_SPEC, FONT_SPEC, getAppearanceSnapshot, resetAppearance, setAppearance, subscribeAppearance, type ColorKey, type FontKey } from './appearance'
 
 const fontKeys = Object.keys(FONT_SPEC) as FontKey[]
@@ -37,10 +39,63 @@ function updateFont(key: FontKey, size: number) {
 }
 
 function updateColor(key: ColorKey, input: string) {
-  const hex = input.toLowerCase().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, '#$1$1$2$2$3$3')
-  if (!/^#[0-9a-f]{6}$/.test(hex)) return
+  const hex = normalizeColorInput(input)
+  if (!hex) return
   const current = getAppearanceSnapshot()
   setAppearance({ ...current, color: { ...current.color, [key]: hex } })
+}
+
+function ColorField({ colorKey, value }: { colorKey: ColorKey; value: string }) {
+  const [draft, setDraft] = useState<string>()
+  const [invalid, setInvalid] = useState(false)
+  const { label } = COLOR_SPEC[colorKey]
+  const id = `appearance-color-${colorKey}-hex`
+  const clear = () => {
+    setDraft(undefined)
+    setInvalid(false)
+  }
+  const commit = () => {
+    if (draft === undefined) return
+    const hex = normalizeColorInput(draft)
+    if (!hex) {
+      setInvalid(true)
+      return
+    }
+    updateColor(colorKey, hex)
+    clear()
+  }
+
+  return <Field htmlFor={id} label={<span className="block min-h-8 leading-4">
+    <span className="block">{label}</span>
+    <span id={`${id}-error`} role={invalid ? 'alert' : undefined}
+      className="block min-h-4 text-caption leading-4 text-danger">
+      {invalid ? '#RGB / #RRGGBB' : null}
+    </span>
+  </span>}
+    action={<div className="flex items-center gap-2">
+      <input id={`appearance-color-${colorKey}`} aria-label={`${label}选色`}
+        className="h-8 w-10 rounded-md border border-line bg-sunken p-1"
+        type="color" value={value} onChange={event => {
+          updateColor(colorKey, event.currentTarget.value)
+          clear()
+        }} />
+      <Input id={id} className="w-23 font-mono" aria-label={`${label}颜色 HEX`}
+        aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
+        type="text" maxLength={7} value={draft ?? value} spellCheck={false}
+        onChange={event => setDraft(event.currentTarget.value)} onBlur={commit}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && (draft !== undefined || invalid)) {
+            event.preventDefault()
+            event.stopPropagation()
+            clear()
+          } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            commit()
+          }
+        }} />
+    </div>}>
+    {null}
+  </Field>
 }
 
 export function AppearanceSettingsCard() {
@@ -77,19 +132,7 @@ export function AppearanceSettingsCard() {
       </fieldset>
       <fieldset className="grid min-w-0 content-start gap-2">
         <legend className="wb-caption mb-2 text-t2">颜色</legend>
-        {colorKeys.map(key => {
-          const { label } = COLOR_SPEC[key]
-          const hex = appearance.color[key]
-          return <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-            <label htmlFor={`appearance-color-${key}`}>{label}</label>
-            <input id={`appearance-color-${key}`} className="h-8 w-10 rounded-md border border-line bg-sunken p-1"
-              type="color" value={hex}
-              onChange={event => updateColor(key, event.currentTarget.value)} />
-            <DraftInput className="w-23 font-mono" aria-label={`${label}颜色 HEX`}
-              type="text" maxLength={7} value={hex} spellCheck={false}
-              onCommit={draft => updateColor(key, draft)} />
-          </div>
-        })}
+        {colorKeys.map(key => <ColorField key={key} colorKey={key} value={appearance.color[key]} />)}
       </fieldset>
     </div>
     <div className="markdown min-w-0 rounded-md border border-line bg-sunken p-3">

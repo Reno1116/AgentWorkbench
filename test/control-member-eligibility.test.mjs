@@ -139,6 +139,17 @@ test('room forms, sidebar and settings show the roster appropriate to each view'
   assert.equal(candidateCount(created), 2)
   assert.doesNotMatch(created, /去配置/)
 
+  assert.doesNotMatch(created, /配置模型渠道/)
+  const limited = members.slice(2)
+  const empty = render(RoomFormDialog, { ...form, members: limited })
+  assert.doesNotMatch(empty, /aria-label="房间成员"[^>]*tabindex/i)
+  assert.match(created, /grid-cols-2 gap-2"><label[^>]*min-w-0[^>]*>房间名称/)
+  assert.match(empty, /可选 0 名，还缺 2 名.*停用或未配置不可选.*配置模型渠道/s)
+  const single = render(RoomFormDialog, { ...form, members: members.slice(1) })
+  assert.match(single, /可选 1 名，还缺 1 名/)
+  assert.match(single, /<button[^>]*disabled[^>]*>确认完整权限并创建房间/)
+  assert.doesNotMatch(render(RoomFormDialog, { ...form, members: limited, room }), /配置模型渠道/)
+
   const edited = render(RoomFormDialog, { ...form, room })
   assert.doesNotMatch(edited, /确认完整权限并创建房间/)
   assert.doesNotMatch(edited, /已跳过/)

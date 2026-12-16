@@ -8,6 +8,7 @@ import { MessageRow, type DisplayMessage, type MessageHandlers } from './Message
 import { MessageContextMenu, type MessageMenuRequest } from './MessageContextMenu'
 import type { ActivityFeed } from '../../lib/activity-feed'
 import { ActiveRuns } from './RunActivity'
+import { CopyFeedback, useCopyFeedback } from './CopyFeedback'
 
 function MessageList({ messages, children, history = false, roster, directory, tombstones, onForward, onQuote, onUpgrade, activity }: MessageHandlers & {
   activity?: ActivityFeed
@@ -19,7 +20,7 @@ function MessageList({ messages, children, history = false, roster, directory, t
   const following = useRef(true)
   const [nearBottom, setNearBottom] = useState(true)
   const [menu, setMenu] = useState<MessageMenuRequest>()
-  const [copyFeedback, setCopyFeedback] = useState('')
+  const { feedback, copy } = useCopyFeedback()
   const closeMenu = useCallback(() => setMenu(undefined), [])
   const byId = useMemo(() => new Map(messages.map(message => [message.id, message])), [messages])
   const visibleMessages = useMemo(() => collapseDispatchLines(messages), [messages])
@@ -31,16 +32,6 @@ function MessageList({ messages, children, history = false, roster, directory, t
       return
     }
     setMenu(request)
-  }
-
-  async function copy(text: string) {
-    setCopyFeedback('')
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopyFeedback('已复制')
-    } catch {
-      setCopyFeedback('复制失败')
-    }
   }
 
   function scrollToLatest() {
@@ -94,8 +85,9 @@ function MessageList({ messages, children, history = false, roster, directory, t
       </div>
     </div>
     {!history && <>
-      <span className="sr-only" role="status">{copyFeedback}</span>
-      {menu && <MessageContextMenu request={menu} onQuote={onQuote} onClose={closeMenu} onCopy={text => void copy(text)} />}
+      <CopyFeedback feedback={feedback} />
+      {menu && <MessageContextMenu request={menu} onQuote={onQuote} onClose={closeMenu}
+        onCopy={text => void copy(() => navigator.clipboard.writeText(text))} />}
     </>}
     {!history && !nearBottom && <Button className="latest-button" onClick={scrollToLatest}><Icon name="chevron" size={15} />回到最新</Button>}
   </div>

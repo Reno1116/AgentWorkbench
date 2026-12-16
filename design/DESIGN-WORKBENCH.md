@@ -77,7 +77,7 @@
 | 浮层操作与提示 | 操作菜单用 `DropdownMenu`，悬停和聚焦提示用 `Tooltip` |
 | 内容分组 | `Card` 承载一组相关内容，`Separator` 分隔相邻区域 |
 | 状态与加载 | `Badge` 支持 `neutral / ok / warn / danger / info`，确定进度用 `Progress`，占位载入用 `Skeleton` |
-| 空态 | `EmptyState` 用 `no-rooms` 引导新建、`no-room-selected` 引导选择、`no-messages` 提示开始对话、`error` 提示重试 |
+| 空态 | `EmptyState` 用 `no-workspace`（FolderPlus）引导新建工作区、`no-rooms`（MessagesSquare）引导新建房间、`no-room-selected` 引导选择、`no-messages` 提示开始对话、`error` 提示重试 |
 | 简短确认、删除或清除 | `Dialog size="sm"`，400px |
 | 单列常规表单或模型详情 | `Dialog size="md"`，520px，默认档 |
 | 多区域设置 | `Dialog size="lg"`，720px |

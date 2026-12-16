@@ -83,6 +83,7 @@ for (const [label, factory, writing, provider, blankSettings] of [
         assert.equal(msg.method, 'initialize');
         assert.equal(msg.params?.clientInfo?.name, 'agentdialogue');
         assert.match(msg.params?.clientInfo?.version ?? '', /^\d+\.\d+\.\d+/);
+        assert.equal(process.env.AGENT_CROSS_CALL, '1');
         assert.ok(argv.includes(writing ? 'sandbox="workspace-write"' : 'sandbox="read-only"'));
         if (writing) assert.ok(argv.includes('approval_policy="on-request"'));
         if (provider) {

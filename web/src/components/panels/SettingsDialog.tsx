@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, deleteMember, deleteMemberKey, patchMember, refreshCatalog } from '../../api'
 import type { Member, MemberOverride, MemberProfilePatch, MemberTemplate, MemberTombstone, ProviderInfo, Room, RoomRoster, Settings, SettingsFields } from '../../types'
 import { effortLabel, effortsForModel, isKnownEfforts, joinAgyModel, parseAgyModel, selectAgyEffort, splitAgyModel } from '../../lib/efforts'
@@ -21,6 +21,8 @@ import { ChannelPermissions } from './ChannelPermissions'
 import { DesktopUpdateSettings } from './DesktopUpdateSettings'
 import { QuotaDisplaySettings } from './QuotaDisplaySettings'
 import { AppearanceSettingsCard } from '../../theme/AppearanceSettingsCard'
+import { UnsavedSettingsDialog } from './UnsavedSettingsDialog'
+import { settingsDraftError, settingsDraftKey, settingsDraftPayload } from './settings-draft'
 
 const defaultOverride = { model: '', effort: '' }
 type Feedback = { success: boolean; text: string }
@@ -207,7 +209,8 @@ function ModelSettingsRow({ member, pull, refreshing, override, change, disabled
   </div>
 }
 
-export function SettingsDialog({ members, settings, providers, rooms, memberTemplates, tombstones, token, refresh, save, close }: {
+export function SettingsDialog({ startAtChannels, members, settings, providers, rooms, memberTemplates, tombstones, token, refresh, save, close }: {
+  startAtChannels?: boolean
   members: Member[]; settings: Settings; providers?: Partial<Record<string, ProviderInfo>>; token: string; refresh: () => Promise<void>
   rooms: Room[]; memberTemplates?: MemberTemplate[]; tombstones?: Record<string, MemberTombstone>
   save: (value: Partial<SettingsFields>) => Promise<void>; close: () => void
@@ -229,12 +232,30 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
   const [channelError, setChannelError] = useState('')
   const showUnconfigured = Boolean(settings.showUnconfiguredMembers)
   const busy = pending || channelBusy
-  const unsaved = Object.keys(profiles).length > 0 || Object.keys(overrides).length > 0 ||
-    dailyBudget !== String(settings.dailyBudget ?? 60) || switches.autoStart !== (settings.autoStart ?? false) ||
-    switches.onlyChairReads !== (settings.onlyChairReads ?? false) || roster.chair !== settings.defaultChair ||
-    roster.memberIds.length !== settings.defaultMemberIds.length ||
-    roster.memberIds.some((id, index) => id !== settings.defaultMemberIds[index])
-  const dismiss = () => { if (!busy) close() }
+  const [exitConfirmation, setExitConfirmation] = useState(false)
+  const [savedKey, setSavedKey] = useState<string>()
+  const saving = useRef(false)
+  const opener = useRef({ element: typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null, mounted: false })
+  useEffect(() => {
+    const target = opener.current
+    target.mounted = true
+    const heading = startAtChannels && document.getElementById('adapter-settings-heading')
+    if (heading) heading.focus({ preventScroll: true })
+    if (heading) heading.scrollIntoView({ block: 'start' })
+    return () => {
+      target.mounted = false
+      // Both native dialogs must finish their own focus cleanup first.
+      queueMicrotask(() => { if (!target.mounted && target.element?.isConnected) target.element.focus({ preventScroll: true }) })
+    }
+  }, [])
+  const draft = { roster, overrides, profiles, switches, dailyBudget }
+  const draftKey = settingsDraftKey(settings, draft)
+  const unsaved = draftKey !== (savedKey ?? settingsDraftKey(settings))
+  const dismiss = () => {
+    if (busy || processing || saving.current || channelDialog || confirmation || exitConfirmation) return
+    if (unsaved) setExitConfirmation(true)
+    else close()
+  }
   const activeIds = new Set(members.map(member => member.id))
   const retainedIds = [...new Set([...settings.defaultMemberIds, ...roster.memberIds])]
   const rosterMembers = members.filter(member => qualified(member) || retainedIds.includes(member.id)).map(member => {
@@ -339,27 +360,21 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
     }
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (busy || processing) return
+  async function submit(closeAfterSave = false) {
+    if (busy || processing || saving.current) return
+    const error = settingsDraftError(draft, visibleRoster)
+    if (error) { setFeedback({ success: false, text: error }); return }
+    saving.current = true
     setPending(true)
     setFeedback(undefined)
     try {
-      await save({
-        defaultMemberIds: visibleRoster.memberIds, defaultChair: visibleRoster.chair,
-        memberOverrides: Object.fromEntries(Object.entries(overrides).filter(([id]) => activeIds.has(id))),
-        ...switches, dailyBudget: Number(dailyBudget), memberProfiles: Object.fromEntries(
-          Object.entries(profiles).filter(([id]) => activeIds.has(id)).map(([id, profile]) => [id, {
-            ...profile, ...(typeof profile.name === 'string' && !/\p{Cc}/u.test(profile.name) && { name: profile.name.trim() }),
-          }]),
-        ),
-      })
-      setOverrides({})
-      setProfiles({})
+      await save(settingsDraftPayload(draft, visibleRoster, activeIds))
+      setSavedKey(draftKey)
       setFeedback({ success: true, text: '设置已保存' })
+      if (closeAfterSave) close()
     } catch (error) {
       setFeedback({ success: false, text: error instanceof Error ? error.message : '保存失败' })
-    } finally { setPending(false) }
+    } finally { saving.current = false; setPending(false) }
   }
 
   return <><Dialog label="工作台设置" onDismiss={dismiss} size="lg" className="overflow-hidden">
@@ -373,8 +388,8 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
       </div>
       <div className="min-h-0 space-y-3 overflow-auto overscroll-contain p-4">
         {tab === 'workbench' && <DesktopUpdateSettings unsaved={unsaved} dismiss={dismiss}
-          busy={busy || processing || Boolean(channelDialog || confirmation)} />}
-        <form className="grid gap-3" id="workbench-settings-form" onSubmit={submit}>
+          busy={busy || processing || Boolean(channelDialog || confirmation || exitConfirmation)} />}
+        <form className="grid gap-3" id="workbench-settings-form" onSubmit={event => { event.preventDefault(); void submit() }}>
           {tab === 'personalization' && <>
             <QuotaDisplaySettings />
             <MemberProfilesCard members={members.filter(member => qualified(member) || settings.memberProfiles?.[member.id] || profiles[member.id])}
@@ -395,7 +410,7 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
         {tab === 'personalization' && <AppearanceSettingsCard />}
         {tab === 'workbench' && <Card className="grid gap-3" aria-labelledby="adapter-settings-heading">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="wb-title-md" id="adapter-settings-heading">模型渠道</h3>
+            <h3 className="wb-title-md" id="adapter-settings-heading" tabIndex={-1}>模型渠道</h3>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1 wb-caption text-t2">
                 <Switch checked={showUnconfigured} disabled={busy}
@@ -437,12 +452,17 @@ export function SettingsDialog({ members, settings, providers, rooms, memberTemp
         </Card>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-2">
-        {feedback && <p className={feedback.success ? 'wb-caption text-ok' : 'wb-caption text-danger'} role={feedback.success ? 'status' : 'alert'}>{feedback.text}</p>}
-        <Button type="button" onClick={dismiss} disabled={pending}>关闭</Button>
-        <Button size="lg" variant="primary" type="submit" form="workbench-settings-form" disabled={busy || processing || visibleRoster.memberIds.length < 2}>{pending ? '保存中' : '保存设置'}</Button>
+        {unsaved && !feedback && !exitConfirmation && <p className="mr-auto wb-caption text-t2" role="status">有未保存的修改</p>}
+        {feedback && !exitConfirmation && <p className={`min-w-0 flex-1 basis-48 break-words ${feedback.success ? 'wb-caption text-ok' : 'wb-caption text-danger'}`} role={feedback.success ? 'status' : 'alert'}>{feedback.text}</p>}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Button type="button" onClick={dismiss} disabled={pending}>关闭</Button>
+          <Button size="lg" variant="primary" type="submit" form="workbench-settings-form" disabled={busy || processing || visibleRoster.memberIds.length < 2}>{pending ? '保存中' : '保存设置'}</Button>
+        </div>
       </div>
     </div>
   </Dialog>
+  {exitConfirmation && <UnsavedSettingsDialog pending={pending} error={feedback?.success === false ? feedback.text : undefined}
+    cancel={() => { if (!saving.current) setExitConfirmation(false) }} discard={() => { if (!saving.current) close() }} save={() => void submit(true)} />}
   {channelDialog && <AddChannelDialog members={members} templates={memberTemplates ?? []} target={channelDialog.target}
     providers={providers} settings={settings} token={token} refresh={refresh} close={() => setChannelDialog(undefined)} />}
   {confirmation && <Dialog label={confirmation.kind === 'key' ? '清除 Key' : '删除模型渠道'}

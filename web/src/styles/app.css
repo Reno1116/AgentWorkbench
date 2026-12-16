@@ -184,6 +184,11 @@
   .markdown h2 { font-size: var(--aw-fs-h2); line-height: calc(var(--aw-fs-h2) * 24 / 16); }
   .markdown :is(h3, h4, h5, h6) { font-size: var(--aw-fs-h3); line-height: calc(var(--aw-fs-h3) * 22 / 14); }
   .markdown :is(ul, ol) { padding-left: 20px; }
+  /* Short lists stay compact; other starts and longer lists reserve room for three-digit markers. */
+  .message-body .markdown :is(ul, ol) { list-style-position: outside; }
+  .message-body .markdown ol { list-style-type: decimal; padding-inline-start: 1.25em; }
+  .message-body .markdown ol:is([start]:not([start="1"]), :has(> li:nth-child(10))) { padding-inline-start: 2.5em; }
+  .message-body .markdown ul { list-style-type: disc; padding-inline-start: 1.25em; }
   .markdown blockquote { border-left: 3px solid var(--color-line); color: var(--aw-c-muted); padding: 0 12px; margin-inline: 0; }
   .markdown hr { border: 0; border-top: 1px solid var(--color-line); }
   .markdown a { color: var(--aw-c-link); text-underline-offset: 3px; }
