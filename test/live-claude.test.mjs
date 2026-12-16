@@ -201,3 +201,37 @@ test('SSH gate accepts a single tool input line larger than 64 KiB', async () =>
   assert.equal(events.at(-1).text, '完成');
   assert.doesNotMatch(JSON.stringify(events), /private/);
 });
+
+test('SSH gate tolerates a single late tool_use_input after fast tool_result without zombie activity or losing dup/unpaired checks', async () => {
+  const events = await run(fakeGate(`
+    send({seq:1,type:'tool_use_start',tool_use_id:'t1',name:'search'});
+    send({seq:2,type:'tool_result',tool_use_id:'t1',is_error:true,content:'private'});
+    send({seq:3,type:'tool_use_input',tool_use_id:'t1',input:{path:'file.txt'}});
+    send({seq:4,type:'result',result:'完成'});
+  `));
+  assert.deepEqual(events.map(e => e.kind ?? e.type), ['tool', 'toolEnd', 'message']);
+  assert.deepEqual(events[1], { kind: 'toolEnd', id: 't1', failed: true });
+  assert.equal(events.at(-1).text, '完成');
+  assert.doesNotMatch(JSON.stringify(events), /private/);
+
+  // Duplicate late tool_use_input or duplicate tool_use_start after completion must still fail.
+  for (const [script, state] of [
+    [`send({seq:1,type:'tool_use_start',tool_use_id:'t1'});
+      send({seq:2,type:'tool_result',tool_use_id:'t1'});
+      send({seq:3,type:'tool_use_input',tool_use_id:'t1',input:{}});
+      send({seq:4,type:'tool_use_input',tool_use_id:'t1',input:{}});`, 'unpaired'],
+    [`send({seq:1,type:'tool_use_start',tool_use_id:'t1'});
+      send({seq:2,type:'tool_use_input',tool_use_id:'t1',input:{}});
+      send({seq:3,type:'tool_result',tool_use_id:'t1'});
+      send({seq:4,type:'tool_use_input',tool_use_id:'t1',input:{}});`, 'unpaired'],
+    [`send({seq:1,type:'tool_use_start',tool_use_id:'t1'});
+      send({seq:2,type:'tool_result',tool_use_id:'t1'});
+      send({seq:3,type:'tool_use_start',tool_use_id:'t1'});`, 'dup'],
+  ]) {
+    const failed = await run(fakeGate(script));
+    const err = failed.at(-1);
+    assert.equal(err.type, 'error');
+    assert.equal(err.stage, 'tool');
+    assert.equal(err.toolIdState, state);
+  }
+});
