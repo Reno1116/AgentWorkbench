@@ -657,3 +657,29 @@ test('Git writes require a registered worktree and prompt in auto', t => {
   assert.equal(checkHardBlock(shell('git -C ../.. commit -m x'), scoped).rule, 'R3');
   assert.equal(checkHardBlock(shell('git --work-tree=../../main commit -m x'), scoped).rule, 'R3');
 });
+
+test('PowerShell filter comparison patterns are not treated as file paths', t => {
+  const ctx = workspace(t);
+  const full = { ...ctx, tier: 'full' };
+  const allowed = [
+    String.raw`art-cli --help; Get-ChildItem -Recurse | Where-Object { $_.FullName -notmatch '\\\.git\\' -and $_.FullName -notmatch '\\tools\\' }`,
+    String.raw`Get-ChildItem -Path "." -Recurse | Where-Object { $_.FullName -notmatch '\\\.godot\\|\\\.git\\|\\node_modules\\' }`,
+    String.raw`Get-ChildItem | Where-Object FullName -notmatch '\\\.git\\'`,
+    String.raw`gci | ? FullName -notlike '*\node_modules\*'`,
+  ];
+  for (const command of allowed) {
+    assert.equal(checkHardBlock({ name: 'run_command', command }, ctx).block, false, command);
+    assert.equal(checkHardBlock({ name: 'run_command', command }, full).block, false, command);
+  }
+  const blocked = [
+    [String.raw`Get-ChildItem | Where-Object { $_.FullName -notmatch 'a' }; ls .git`, 'R1'],
+    [String.raw`Get-ChildItem | Where-Object { $_.FullName -eq 'a' > C:\Windows\evil }`, 'R1'],
+    [String.raw`Get-ChildItem | Where-Object { $_.FullName -notmatch $(cat .env) }`, 'R2'],
+    [String.raw`cat -notmatch .git`, 'R1'],
+    [String.raw`Get-ChildItem | Where-Object { $_.FullName -notmatch 'a' .git }`, 'R1'],
+  ];
+  for (const [command, rule] of blocked) {
+    assert.equal(checkHardBlock({ name: 'run_command', command }, ctx).rule, rule, command);
+    assert.equal(checkHardBlock({ name: 'run_command', command }, full).rule, rule, command);
+  }
+});
