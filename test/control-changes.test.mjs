@@ -134,7 +134,7 @@ test('工作树内本地提交仍按原始基线生成可验收的补丁', async
     await git(req.project, 'add', 'edit.txt');
     await git(req.project, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Fixture local commit');
   } });
-  const room = await ws.room({ approvalTier: 'full' });
+  const room = await ws.room({ approvalTier: 'auto' });
   const head = await git(ws.root, 'rev-parse', 'HEAD');
   const change = await ws.draft(room);
   assert.equal(change.status, 'awaiting');

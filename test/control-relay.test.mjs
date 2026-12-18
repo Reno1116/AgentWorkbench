@@ -175,7 +175,7 @@ test('房外已接入成员需批准，拒绝零派单，未知 ID 不派单', a
   const { prompt, guest, instruction } = env.calls[2];
   for (const mode of ['write', undefined]) {
     const rendered = contextualPrompt({ prompt, guest, instruction, mode });
-    assert.match(rendered, /已在隔离工作树获得写入授权/);
+    assert.match(rendered, /已在本轮工作目录获得写入授权/);
     assert.doesNotMatch(rendered, /只读回答/);
   }
   assert.equal(done.actions.find(item => item.actionId === action.actionId).status, 'done');

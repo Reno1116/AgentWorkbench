@@ -4,7 +4,7 @@ export type RoomMode = 'read_only' | ApprovalTier
 export const roomModes = {
   read_only: { label: '只读模式', description: '可阅读项目、搜索代码和讨论方案，不能修改文件。' },
   auto: { label: '自动批准', description: '自动放行常规开发操作，需要确认时会询问。' },
-  full: { label: '完整权限', description: '允许在工作区内自主读写、运行命令和测试。发布仍需授权。' },
+  full: { label: '完整权限', description: '直接写入项目主目录，多人共享，无法从改动面板回退。Codex 和 Antigravity 关闭沙箱。发布仍需授权。' },
 }
 
 export function roomMode(room: Pick<Room, 'archived' | 'allowMemberWrite' | 'approvalTier'>): RoomMode {

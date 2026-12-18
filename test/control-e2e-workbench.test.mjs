@@ -113,7 +113,7 @@ for (const dirty of [false, true]) {
     const service = createRoomService({ store, registry: { catalog: () => members, members: async () => members },
       getGates: () => ({}), repositoryRoot: project, worktreeRoot, now: () => now, relayDelayMs: 0 });
     room = service.create({ title: '体能提示', project: 'agent-dialogue', memberIds: [...members.keys()],
-      chair, onlyChairReads: true, discussion: true, discussionMaxRounds: 3, approvalTier: 'full',
+      chair, onlyChairReads: true, discussion: true, discussionMaxRounds: 3, approvalTier: 'auto',
       roster: { [chair]: { tier: 1, alwaysReply: true }, gemini: { tier: 1 }, [developer]: { tier: 2 } },
     }, members);
 

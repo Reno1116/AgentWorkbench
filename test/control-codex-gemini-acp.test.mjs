@@ -65,7 +65,8 @@ async function collect(adapter, req = request) {
   return events;
 }
 
-for (const [label, factory, writing, provider, blankSettings] of [
+for (const [label, factory, writing, provider, blankSettings, direct] of [
+  ['full project write', codexMe, true, undefined, false, true],
   ['custom provider', createCodexAppAdapter, true, 'compatible'],
   ['gala with explicit provider', codexGala, true, 'gala'],
   ['gala CLI without provider or model settings', codexGala, true, undefined, true],
@@ -75,6 +76,7 @@ for (const [label, factory, writing, provider, blankSettings] of [
     const args = mock((msg, step, send, reply, assert) => {
       const argv = process.argv.slice(1);
       const writing = argv.includes('--writing');
+      const direct = argv.includes('--direct');
       const blankSettings = argv.includes('--blank-settings');
       const provider = argv.find(arg => arg.startsWith('--provider='))?.split('=')[1];
       if (step === 1) {
@@ -84,8 +86,8 @@ for (const [label, factory, writing, provider, blankSettings] of [
         assert.equal(msg.params?.clientInfo?.name, 'agentdialogue');
         assert.match(msg.params?.clientInfo?.version ?? '', /^\d+\.\d+\.\d+/);
         assert.equal(process.env.AGENT_CROSS_CALL, '1');
-        assert.ok(argv.includes(writing ? 'sandbox="workspace-write"' : 'sandbox="read-only"'));
-        if (writing) assert.ok(argv.includes('approval_policy="on-request"'));
+        assert.ok(argv.includes(direct ? 'sandbox="danger-full-access"' : writing ? 'sandbox="workspace-write"' : 'sandbox="read-only"'));
+        if (writing) assert.ok(argv.includes(direct ? 'approval_policy="never"' : 'approval_policy="on-request"'));
         if (provider) {
           assert.ok(argv.includes(`model_provider="${provider}"`));
           assert.ok(argv.includes(`model_providers.${provider}.base_url="http://mock.invalid/v1"`));
@@ -101,7 +103,8 @@ for (const [label, factory, writing, provider, blankSettings] of [
         assert.equal(msg.method, 'initialized');
       } else if (step === 3) {
         assert.equal(msg.method, 'thread/start');
-        assert.equal(msg.params.sandbox, writing ? 'workspace-write' : 'read-only');
+        assert.equal(msg.params.sandbox, direct ? 'danger-full-access' : writing ? 'workspace-write' : 'read-only');
+        assert.equal(msg.params.approvalPolicy, direct ? 'never' : 'on-request');
         if (blankSettings) assert.ok(!Object.hasOwn(msg.params, 'model'));
         else assert.equal(msg.params.model, 'mock-model');
         reply(msg.id, { thread: { id: 'thread-a' } });
@@ -125,7 +128,7 @@ for (const [label, factory, writing, provider, blankSettings] of [
           send({ method: 'turn/completed', params: { turn: { status: 'completed' } } });
         }
       }
-    }, ...(writing ? ['--writing'] : []), ...(provider ? [`--provider=${provider}`] : []),
+    }, ...(direct ? ['--direct'] : []), ...(writing ? ['--writing'] : []), ...(provider ? [`--provider=${provider}`] : []),
     ...(blankSettings ? ['--blank-settings'] : []));
     const calls = [];
     const adapter = factory({
@@ -134,7 +137,7 @@ for (const [label, factory, writing, provider, blankSettings] of [
     });
     assert.deepEqual(adapter.auditArgs, ['codex', 'app-server', '--stdio']);
     const events = await collect(adapter, {
-      ...request, mode: writing ? 'write' : 'chat',
+      ...request, approvalTier: direct ? 'full' : 'auto', mode: writing ? 'write' : 'chat',
       model: '', effort: blankSettings ? '' : 'medium',
       onPermissionRequest: permission => {
         calls.push(permission.id);

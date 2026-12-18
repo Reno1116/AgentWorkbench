@@ -15,7 +15,7 @@ const pass = '{"verdict":"pass","blockers":[]}';
 const block = '{"verdict":"block","blockers":[{"file":"edit.txt","line":1,"message":"修正结果"}]}';
 const exec = promisify(execFile);
 const workerRoom = {
-  chair: 'claude-gala', onlyChairReads: true, approvalTier: 'full', roster: { [author]: { tier: 2 } },
+  chair: 'claude-gala', onlyChairReads: true, approvalTier: 'auto', roster: { [author]: { tier: 2 } },
 };
 
 async function setup(t, { respond = () => pass, reviewerAvailable = true, dailyBudget = 60,

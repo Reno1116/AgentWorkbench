@@ -66,8 +66,10 @@ test('房间跨轮发布仅提交已合入的内容，拒绝推送后保留主�
   assert.equal(service.listApprovals(room.id).length, 0);
   assert.equal(calls, 0);
   now += 2500;
+  store.update({ ...store.room(room.id), approvalTier: 'auto' });
   await service.send(room.id, { text: '@codex-me 修改角色', mode: 'chat' }, members);
   await waitFor(() => !service.isBusy());
+  store.update({ ...store.room(room.id), approvalTier: 'full' });
   const [change] = store.roomChanges(room.id);
   await service.decideChange(room.id, change.changeId, 'apply');
   assert.equal(await git('rev-parse', 'HEAD'), head);

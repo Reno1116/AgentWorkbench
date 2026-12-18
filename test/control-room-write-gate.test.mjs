@@ -92,7 +92,7 @@ test('catalog, legacy defaults and full permission for multiple mentions', async
   assert.equal(calls.length, 3);
   for (const [index, { mode, worktreePath, read, write }] of calls.entries()) {
     assert.equal(mode, index === 0 ? 'read_only' : 'write');
-    assert.equal(Boolean(worktreePath), index !== 0);
+    assert.equal(worktreePath, index ? ctx.project : undefined);
     assert.equal(read.decision, 'allow');
     assert.equal(write.decision, index === 0 ? 'deny' : 'allow');
   }
@@ -150,7 +150,7 @@ for (const tier of ['auto', 'full']) {
   test(`${tier} gates main workspace patch and verification when another room shares the project`, async t => {
     const results = {};
     const ctx = await setup(t, async function* (req) {
-      assert.notEqual(req.project, ctx.project);
+      assert.equal(req.project === ctx.project, tier === 'full');
       const change = path => ({ method: 'item/fileChange/requestApproval', targets: [path] });
       const patch = join(req.project, 'roles.patch');
       await writeFile(join(req.project, 'note.txt'), 'merged');
@@ -198,11 +198,12 @@ for (const tier of ['auto', 'full']) {
   });
 }
 
-test('full explicit writes use separate worktrees and keep cross-room R7 isolation', { timeout: 10_000 }, async t => {
+test('full explicit writes share the project and keep cross-room R7 isolation', { timeout: 10_000 }, async t => {
   let now = Date.now();
+  let previous;
   const paths = new Map();
   const arrived = new Set();
-  const sharedWorktreesReady = Promise.withResolvers();
+  const writersReady = Promise.withResolvers();
   const foreignReady = Promise.withResolvers();
   const foreignWritten = Promise.withResolvers();
   const members = ['claude-gala', 'codex-me', 'gemini', 'glm'];
@@ -210,59 +211,70 @@ test('full explicit writes use separate worktrees and keep cross-room R7 isolati
     const { memberId, project, worktreePath, signal, onPermissionRequest: permit } = req;
     assert.equal(req.mode, 'write');
     assert.equal(req.permissionMode, 'write');
+    if (req.approvalTier === 'auto') {
+      assert.notEqual(project, ctx.project);
+      await writeFile(join(project, 'note.txt'), 'isolated');
+      if (req.roomId === ctx.room.id) previous = project;
+      else {
+        foreignReady.resolve({ roomId: req.roomId, project });
+        await foreignWritten.promise;
+      }
+      yield { type: 'message', text: 'Fixture' };
+      return;
+    }
     assert.equal(req.approvalTier, 'full');
     assert.equal(project, worktreePath);
-    assert.notEqual(project, ctx.project);
+    assert.equal(project, ctx.project);
     assert.equal((await permit({ toolName: 'Bash', input: { command: 'echo ready' } })).decision, 'allow');
     assert.equal((await permit({ toolName: 'Bash', input: { command: 'git commit -m test' } })).decision, 'allow');
     assert.equal((await permit(writeTool)).decision, 'allow');
     assert.equal((await permit({ ...readTool, input: { file_path: '.env.example' } })).decision, 'allow');
-    if (req.roomId !== ctx.room.id) {
-      await writeFile(join(project, 'note.txt'), 'foreign');
-      foreignReady.resolve({ roomId: req.roomId, project });
-      await foreignWritten.promise;
-    } else {
-      paths.set(memberId, project);
-      if (memberId !== 'gemini') {
-        arrived.add(memberId);
-        if (arrived.size === 3) sharedWorktreesReady.resolve();
-        await Promise.race([sharedWorktreesReady.promise, new Promise(resolve => {
-          signal.addEventListener('abort', resolve, { once: true });
-        })]);
-        signal.throwIfAborted();
-      }
-      for (const [other, path] of paths) {
-        if (other === memberId) continue;
-        const file_path = join(path, 'note.txt');
-        assert.equal((await permit({ ...readTool, input: { file_path } })).decision, 'allow');
-        assert.equal((await permit({ ...writeTool, input: { file_path } })).rule, 'R7');
-      }
-      if (memberId === 'gemini') {
-        const foreign = await foreignReady.promise;
-        const readCommand = file => ({ toolName: 'Bash', input: { command: `cat "${file.replaceAll('\\', '/')}"` } });
-        assert.equal((await permit(readCommand(join(paths.get('codex-me'), 'note.txt')))).decision, 'allow');
-        const oldFile = join(paths.get('codex-me'), 'note.txt').replaceAll('\\', '/');
-        const mixed = await permit({
-          method: 'item/commandExecution/requestApproval', cwd: project,
-          command: `cat "${oldFile}"; git apply roles.patch`,
-        });
-        assert.equal(mixed.rule, 'R7');
-        assert.equal((await permit({ method: 'item/commandExecution/requestApproval',
-          cwd: paths.get('codex-me'), command: 'git apply roles.patch' })).rule, 'R7');
-        assert.equal((await permit(readCommand(join(foreign.project, 'note.txt')))).rule, 'R7');
-        assert.equal((await permit({ ...writeTool, input: { file_path: join(foreign.project, 'note.txt') } })).rule, 'R7');
-        for (const file_path of [join(foreign.project, 'note.txt'), join(ctx.control, 'rooms', foreign.roomId)]) {
-          assert.equal((await permit({ ...readTool, input: { file_path } })).rule, 'R7');
-        }
-      }
-      await writeFile(join(project, 'note.txt'), memberId);
+    paths.set(memberId, project);
+    if (memberId !== 'gemini') {
+      arrived.add(memberId);
+      if (arrived.size === 3) writersReady.resolve();
+      await Promise.race([writersReady.promise, new Promise(resolve => {
+        signal.addEventListener('abort', resolve, { once: true });
+      })]);
+      signal.throwIfAborted();
     }
+    for (const [other, path] of paths) {
+      if (other === memberId) continue;
+      const file_path = join(path, 'note.txt');
+      assert.equal((await permit({ ...readTool, input: { file_path } })).decision, 'allow');
+      assert.equal((await permit({ ...writeTool, input: { file_path } })).decision, 'allow');
+    }
+    if (memberId === 'gemini') {
+      const foreign = await foreignReady.promise;
+      const readCommand = file => ({ toolName: 'Bash', input: { command: `cat "${file.replaceAll('\\', '/')}"` } });
+      assert.equal((await permit(readCommand(join(paths.get('codex-me'), 'note.txt')))).decision, 'allow');
+      assert.equal((await permit({ ...writeTool, input: { file_path: join(previous, 'note.txt') } })).rule, 'R7');
+      const oldFile = join(previous, 'note.txt').replaceAll('\\', '/');
+      const mixed = await permit({
+        method: 'item/commandExecution/requestApproval', cwd: project,
+        command: `cat "${oldFile}"; git add note.txt`,
+      });
+      assert.equal(mixed.rule, 'R7');
+      assert.equal((await permit({ method: 'item/commandExecution/requestApproval',
+        cwd: previous, command: 'git apply roles.patch' })).rule, 'R7');
+      assert.equal((await permit(readCommand(join(foreign.project, 'note.txt')))).rule, 'R7');
+      assert.equal((await permit({ ...writeTool, input: { file_path: join(foreign.project, 'note.txt') } })).rule, 'R7');
+      for (const file_path of [join(foreign.project, 'note.txt'), join(ctx.control, 'rooms', foreign.roomId)]) {
+        assert.equal((await permit({ ...readTool, input: { file_path } })).rule, 'R7');
+      }
+    }
+    await writeFile(join(project, memberId + '.txt'), memberId);
     yield { type: 'message', text: 'Fixture' };
   }, { now: () => now, roomOptions: { memberIds: members, chair: 'gemini', allowMemberWrite: true,
     approvalTier: 'full', autoReview: false } });
   t.after(() => foreignWritten.resolve());
 
-  const foreign = await ctx.wire.create(ctx.token, { allowMemberWrite: true, approvalTier: 'full', autoReview: false });
+  await ctx.patch({ approvalTier: 'auto' });
+  await ctx.post('/messages', { text: '@codex-me', mode: 'write' });
+  assert.equal((await ctx.terminal('codex-me')).data.status, 'idle');
+  now += 2001;
+  await ctx.patch({ approvalTier: 'full' });
+  const foreign = await ctx.wire.create(ctx.token, { allowMemberWrite: true, approvalTier: 'auto', autoReview: false });
   const foreignResponse = await ctx.wire.write(`/rooms/${foreign.id}/messages`, ctx.token, { text: '@codex-me' });
   assert.equal(foreignResponse.status, 202);
   await foreignReady.promise;
@@ -281,7 +293,7 @@ test('full explicit writes use separate worktrees and keep cross-room R7 isolati
     assert.deepEqual((await response.json()).routed, ['gemini']);
     const chair = await ctx.terminal('gemini');
     assert.equal(chair.data.status, 'idle', JSON.stringify(chair.data));
-    assert.equal(new Set(paths.values()).size, 4);
+    assert.equal(new Set(paths.values()).size, 1);
     const { messages } = await (await ctx.get('')).json();
     const denials = messages.filter(m => m.kind === 'status' && m.text.includes('R7')).map(m => m.text);
     assert.ok(denials.some(text => /同房|同一房间|本房间/.test(text) && text.includes('note.txt')
@@ -289,7 +301,7 @@ test('full explicit writes use separate worktrees and keep cross-room R7 isolati
     assert.ok(denials.some(text => text.includes('其他房间')));
     assert.ok(denials.some(text => text.includes('commandExecution') && /拆分|分开|分两/.test(text)
       && /读/.test(text) && /写/.test(text)), JSON.stringify(denials));
-    for (const [memberId, path] of paths) assert.equal(await readFile(join(path, 'note.txt'), 'utf8'), memberId);
+    for (const [memberId, path] of paths) assert.equal(await readFile(join(path, memberId + '.txt'), 'utf8'), memberId);
     assert.equal(await readFile(join(ctx.project, 'note.txt'), 'utf8'), 'original');
     assert.deepEqual(await (await ctx.get('/approvals')).json(), { approvals: [] });
   } finally {
@@ -333,7 +345,7 @@ test('schema 2 discussion keeps ordinary and explicitly mentioned core chat read
 
 for (const approvalTier of ['auto', 'full']) {
   for (const target of ['chair', 'planner']) {
-    test(`non-discussion ${approvalTier} ${target} chat writes isolated diff and silently cleans empty turns`, async t => {
+    test(`non-discussion ${approvalTier} ${target} chat uses the selected workspace across turns`, async t => {
       let now = Date.now();
       let calls = 0;
       let writtenPath;
@@ -341,7 +353,11 @@ for (const approvalTier of ['auto', 'full']) {
         calls++;
         assert.equal(req.permissionMode, 'write');
         assert.ok(req.worktreePath);
-        assert.notEqual(req.project, ctx.project);
+        assert.equal(req.project === ctx.project, approvalTier === 'full');
+        if (approvalTier === 'full') {
+          assert.match(req.instruction, /直接在项目主目录/);
+          assert.equal(await readFile(join(req.project, 'tools', 'godot', 'version'), 'utf8'), '4.8');
+        }
         if (calls === 1) {
           writtenPath = req.project;
           await writeFile(join(req.project, 'note.txt'), 'chat change');
@@ -351,6 +367,9 @@ for (const approvalTier of ['auto', 'full']) {
         allowMemberWrite: true, discussion: false, onlyChairReads: true, approvalTier, autoStart: false, autoReview: false,
         roster: { 'codex-me': { tier: 1 } },
       } });
+      await mkdir(join(ctx.project, 'tools', 'godot'), { recursive: true });
+      await writeFile(join(ctx.project, '.gitignore'), 'tools/godot/\n');
+      await writeFile(join(ctx.project, 'tools', 'godot', 'version'), '4.8');
       const body = { text: target === 'chair' ? 'Change rules' : '@codex-me change rules', mode: 'chat' };
       const memberId = target === 'chair' ? 'claude-gala' : 'codex-me';
       for (let i = 0; i < 2; i++) {
@@ -362,6 +381,12 @@ for (const approvalTier of ['auto', 'full']) {
       }
       assert.equal(calls, 2);
       const { changes, messages } = await (await ctx.get('')).json();
+      if (approvalTier === 'full') {
+        assert.deepEqual(changes, []);
+        assert.equal(await readFile(join(ctx.project, 'note.txt'), 'utf8'), 'chat change');
+        assert.equal((await git(ctx.project, 'worktree', 'list', '--porcelain')).match(/^worktree /gm).length, 1);
+        return;
+      }
       assert.equal(changes.length, 1);
       assert.equal(changes[0].status, 'awaiting');
       assert.equal(await readFile(join(writtenPath, 'note.txt'), 'utf8'), 'chat change');
@@ -445,7 +470,7 @@ test('full room core report stays read-only with no worktree after writable disp
   assert.ok(messages.every(message => message.text !== '\u672c\u6b21\u5199\u5165\u672a\u4ea7\u751f\u6587\u4ef6\u6539\u52a8'));
 });
 
-test('schema 2 full room creates separate Git worktrees and completes both writes concurrently', async t => {
+test('schema 2 auto room creates separate Git worktrees and completes both writes concurrently', async t => {
   const participants = ['codex-me', 'claude-gala'];
   const worktrees = new Map();
   const bothStarted = Promise.withResolvers();
@@ -463,7 +488,7 @@ test('schema 2 full room creates separate Git worktrees and completes both write
     await writeFile(join(req.worktreePath, 'note.txt'), req.memberId);
     yield { type: 'message', text: 'Fixture' };
   }, { gitRepo: true, roomOptions: { memberIds: participants, allowMemberWrite: true,
-    approvalTier: 'full', autoStart: false, autoReview: false } });
+    approvalTier: 'auto', autoStart: false, autoReview: false } });
   const baseSha = await git(ctx.project, 'rev-parse', 'HEAD');
   assert.equal(ctx.room.schema, 2);
   const response = await ctx.post('/messages', { text: '@codex-me @claude-gala 修改文件', mode: 'write' });
