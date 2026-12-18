@@ -501,3 +501,47 @@ for (const code of ['TIMEOUT', 'CANCELLED']) {
     assert.equal((await ws.decide(room, draft.changeId, 'discard')).status, 200);
   });
 }
+
+test('仅写入 .gitignore 忽略文件时保留工作树，重启不丢，禁止合入且可丢弃', async t => {
+  const ws = await setup(t, { respond: async ctx => {
+    await mkdir(join(ctx.project, 'scratch'), { recursive: true });
+    if (ctx.text.includes('空目录')) return;
+    await writeFile(join(ctx.project, 'scratch', 'clip.mp4'), 'video-bytes');
+    if (ctx.text.includes('中断')) throw new Error('interrupted');
+  } });
+  await writeFile(join(ws.root, '.gitignore'), 'scratch/\n');
+  await git(ws.root, 'add', '.gitignore');
+  await git(ws.root, 'commit', '-m', 'ignore scratch');
+  const room = await ws.room({ autoReview: true });
+
+  // Empty ignored directory is still cleaned up.
+  assert.equal(await ws.draft(room, { ...writeRequest, text: '@claude-me 空目录' }), undefined);
+  assert.deepEqual(await readdir(join(ws.worktreeRoot, 'agent-dialogue')), []);
+
+  // Non-empty ignored file is preserved as ignored_only without patch or auto-review.
+  const change = await ws.draft(room, { ...writeRequest, text: '@claude-me 下载视频' });
+  assert.equal(change.status, 'ignored_only');
+  assert.deepEqual(change.ignoredPaths, ['scratch/']);
+  assert.equal(change.review, undefined);
+  const tree = (await ws.record(change.changeId)).worktreePath;
+  assert.equal(await readFile(join(tree, 'scratch', 'clip.mp4'), 'utf8'), 'video-bytes');
+  await assert.rejects(stat(join(ws.control, 'changes', `${change.changeId}.patch`)), { code: 'ENOENT' });
+  await expectCode(await ws.decide(room, change.changeId, 'apply'), 409, 'CHANGE_NOT_AWAITING');
+
+  // Survives restart and can be discarded cleanly.
+  await ws.restart();
+  assert.equal((await ws.detail(room)).changes.find(c => c.changeId === change.changeId)?.status, 'ignored_only');
+  assert.equal(await readFile(join(tree, 'scratch', 'clip.mp4'), 'utf8'), 'video-bytes');
+  assert.equal((await ws.decide(room, change.changeId, 'discard')).status, 200);
+  await assert.rejects(stat(tree), { code: 'ENOENT' });
+
+  // Interrupted turn with only ignored files is also preserved, and removed with room.
+  const { seq } = await (await ws.send(room, { ...writeRequest, text: '@claude-me 中断' })).json();
+  await ws.waitFor(room, seq, writer, 'error');
+  const kept = (await ws.detail(room)).changes.find(c => c.status === 'ignored_only');
+  assert.ok(kept);
+  const keptTree = (await ws.record(kept.changeId)).worktreePath;
+  assert.equal(await readFile(join(keptTree, 'scratch', 'clip.mp4'), 'utf8'), 'video-bytes');
+  assert.equal((await ws.remove(room)).status, 200);
+  await assert.rejects(stat(keptTree), { code: 'ENOENT' });
+});

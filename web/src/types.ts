@@ -242,12 +242,12 @@ export type Bootstrap = {
 export type ChangeFile = { path: string; added: number; removed: number; binary?: boolean }
 export type ChangeRecord = {
   changeId: string; roomId?: string; memberId: string
-  status: 'preparing' | 'awaiting' | 'applied' | 'discarded' | 'stale' | 'too_large' | 'reviewing' | 'needs_human' | 'verifying' | 'reverted'
+  status: 'preparing' | 'awaiting' | 'applied' | 'discarded' | 'stale' | 'too_large' | 'ignored_only' | 'reviewing' | 'needs_human' | 'verifying' | 'reverted'
   review?: {
     round: number; reviewerId: string | null; verdict: 'pass' | 'block' | null
     blockers: { file: string; line: number; message: string }[]; reason?: string; at: string
   }
-  limitReason?: string; patchBytes?: number
+  limitReason?: string; patchBytes?: number; ignoredPaths?: string[]
   baseSha?: string; files?: ChangeFile[]; added?: number; removed?: number; truncated?: boolean
   auto?: boolean; verify?: { ok: boolean; ms?: number; reason?: string }; revertedAt?: string
   autoMergeReason?: string

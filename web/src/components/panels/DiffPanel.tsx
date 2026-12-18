@@ -7,7 +7,7 @@ import { Button } from '../ui/button'
 import { EmptyState } from '../ui/empty-state'
 
 const changeLabels: Record<ChangeRecord['status'], string> = {
-  preparing: '准备中', awaiting: '待确认', applied: '已应用', discarded: '已丢弃', stale: '已失效', too_large: '超出上限',
+  preparing: '准备中', awaiting: '待确认', applied: '已应用', discarded: '已丢弃', stale: '已失效', too_large: '超出上限', ignored_only: '仅忽略文件',
   reviewing: '审核中', needs_human: '转人工', verifying: '验证中', reverted: '已回退',
 }
 const changeLabel = (change: ChangeRecord, status = change.status) =>
@@ -87,10 +87,11 @@ export function DiffPanel({ room, relay, actions, pendingChanges, recentChanges,
   const { preview, loading, previewError, submitting, decided, decisionError } = viewKey ? views[viewKey] ?? {} : {}
   const status = decided ?? selected?.status
   const canDecide = status === 'awaiting' || status === 'needs_human'
+  const canDiscard = canDecide || status === 'ignored_only'
   const canRevert = status === 'applied' && selected?.auto === true
   const review = status === 'applied' || status === 'discarded' ? undefined : selected?.review
   const blockers = review?.blockers ?? []
-  const canPreview = status && !['preparing', 'discarded', 'too_large'].includes(status)
+  const canPreview = status && !['preparing', 'discarded', 'too_large', 'ignored_only'].includes(status)
   const paused = relayPaused(relay)
 
   useEffect(() => { if (selectedId) details.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId])
@@ -108,7 +109,8 @@ export function DiffPanel({ room, relay, actions, pendingChanges, recentChanges,
   }
 
   async function decide(decision: 'apply' | 'discard' | 'revert') {
-    if (!selected || !viewKey || !(decision === 'revert' ? canRevert : canDecide) || submitting || locked) return
+    const allowed = decision === 'revert' ? canRevert : decision === 'discard' ? canDiscard : canDecide
+    if (!selected || !viewKey || !allowed || submitting || locked) return
     updateView(viewKey, { submitting: true, decisionError: '' })
     try {
       const { change } = await (decision === 'revert' ? revertChange(room.id, selected.changeId, token)
@@ -166,7 +168,9 @@ export function DiffPanel({ room, relay, actions, pendingChanges, recentChanges,
         <header className="flex flex-wrap items-center gap-x-2">
           <h3 className="wb-title-md">{memberLabel(selected.memberId)} 的改动</h3>
           <span className="wb-caption text-t2">{changeLabel(selected, status)}</span>
-          <span className="wb-caption tabular-nums text-t2">{formatCount(selected.files?.length ?? 0)}{status === 'too_large' && selected.files?.length === 200 ? '+' : ''} 个文件</span>
+          <span className="wb-caption tabular-nums text-t2">{status === 'ignored_only'
+            ? `${formatCount(selected.ignoredPaths?.length ?? 0)} 项忽略`
+            : `${formatCount(selected.files?.length ?? 0)}${status === 'too_large' && selected.files?.length === 200 ? '+' : ''} 个文件`}</span>
         </header>
         {canDecide && selected.autoMergeReason && <p className="wb-caption text-t2">需人工确认 · {selected.autoMergeReason}</p>}
         {status === 'applied' && selected.suggestedCommit && <div className="space-y-1">
@@ -197,7 +201,14 @@ export function DiffPanel({ room, relay, actions, pendingChanges, recentChanges,
             <span className="min-w-0 wrap-anywhere">{file.path}</span><Counts added={file.added} removed={file.removed} />
           </li>)}
         </ul>
-        {status === 'too_large' ? <p className="wb-caption text-warn wrap-anywhere">
+        {status === 'ignored_only' ? <div className="space-y-1">
+          <p className="wb-caption text-warn wrap-anywhere">
+            {selected.limitReason ?? '仅包含被 .gitignore 忽略的文件'}。无法直接合入。请在临时工作区按编号 {selected.changeId} 找回，或在下方丢弃清理。
+          </p>
+          {selected.ignoredPaths?.length ? <ul className="max-h-32 divide-y divide-line overflow-auto">
+            {selected.ignoredPaths.map(path => <li key={path} className="py-1 wb-caption text-t2 wrap-anywhere">{path}</li>)}
+          </ul> : null}
+        </div> : status === 'too_large' ? <p className="wb-caption text-warn wrap-anywhere">
           {selected.limitReason
             ? `${selected.limitReason}。无法直接合入。请在临时工作区按编号 ${selected.changeId} 找回改动并拆分。删除会话会清理该目录。`
             : '旧记录未保存完整补丁，无法直接合入。请从原会话找回改动。'}
@@ -215,12 +226,12 @@ export function DiffPanel({ room, relay, actions, pendingChanges, recentChanges,
         </details> : <p className="wb-caption text-t2">当前状态无法预览补丁</p>}
       </section>}
     </div>
-    {(canDecide || canRevert) && <footer className="shrink-0 border-t border-line bg-raised p-3">
+    {(canDiscard || canRevert) && <footer className="shrink-0 border-t border-line bg-raised p-3">
       {decisionError && <p role="alert" className="mb-2 wb-caption text-danger wrap-anywhere">{decisionError}</p>}
       <div className="flex justify-end gap-2">
         {canRevert ? <Button disabled={submitting || locked} onClick={() => void decide('revert')}>回退已合入改动</Button> : <>
           <Button size="lg" disabled={submitting || locked} onClick={() => void decide('discard')}>丢弃</Button>
-          <Button size="lg" variant="primary" disabled={submitting || locked} onClick={() => void decide('apply')}>人工确认合入</Button>
+          {canDecide && <Button size="lg" variant="primary" disabled={submitting || locked} onClick={() => void decide('apply')}>人工确认合入</Button>}
         </>}
       </div>
     </footer>}
